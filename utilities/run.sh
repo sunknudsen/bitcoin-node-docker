@@ -120,4 +120,5 @@ eject_volume=true
 docker compose \
   --profile "${profile}" \
   --project-directory "${project_directory}" \
-  up || true
+  up \
+  --menu=false || true
