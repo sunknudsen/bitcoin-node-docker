@@ -84,6 +84,14 @@ if ! grep -q "on ${COLIMA_HOME}" <<< "$(mount)"; then
   exit 1
 fi
 
+minimum_colima_version=0.10.0
+colima_version=$(colima version 2> /dev/null | head -n 1 | grep --extended-regexp --only-matching '[0-9]+\.[0-9]+\.[0-9]+' || true)
+
+if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --version-sort | head -n 1)" != "${minimum_colima_version}" ]]; then
+  echo "Error: Colima ${minimum_colima_version} or later is required" >&2
+  exit 1
+fi
+
 if colima --profile bitcoin-node status > /dev/null 2>&1; then
   colima --profile bitcoin-node stop
 fi

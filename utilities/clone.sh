@@ -112,6 +112,14 @@ if ! command -v limactl > /dev/null; then
   exit 1
 fi
 
+minimum_colima_version=0.10.0
+colima_version=$(colima version 2> /dev/null | head -n 1 | grep --extended-regexp --only-matching '[0-9]+\.[0-9]+\.[0-9]+' || true)
+
+if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --version-sort | head -n 1)" != "${minimum_colima_version}" ]]; then
+  echo "Error: Colima ${minimum_colima_version} or later is required" >&2
+  exit 1
+fi
+
 export COLIMA_HOME="${source}"
 
 if ! mount | grep "on ${COLIMA_HOME} (" | grep -q "apfs"; then
@@ -228,6 +236,7 @@ COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker start \
   --cpu 2 \
   --disk 10 \
   --memory 2 \
+  --mount none \
   --vm-type vz
 
 COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker stop
