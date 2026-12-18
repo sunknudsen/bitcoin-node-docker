@@ -57,7 +57,7 @@ $ brew analytics off
 
 ### Step 4: install dependencies
 
-> Heads-up: [wakeful](https://github.com/sunknudsen/wakeful) is used to prevent automatic sleep, gracefully stop Docker Compose services and eject external volume before computer sleeps.
+> Heads-up: [wakeful](https://github.com/sunknudsen/wakeful) is used to prevent automatic sleep, stop Docker Compose services and eject external volume before computer sleeps (see [caveats](#sleep-during-initial-block-download)).
 
 ```console
 $ brew install colima docker docker-buildx docker-compose sunknudsen/tap/wakeful
@@ -114,9 +114,19 @@ When Bitcoin node does not run 24/7 or mempool persistence is disabled and node 
 
 Before broadcasting transactions, it is recommended to allow node to sync to tip, wait a few hours for mempool to calibrate and confirm fee estimates using public mempool explorer such as [https://mempool.space/](https://mempool.space/).
 
+### Sleep during initial block download
+
+During initial block download (or when catching up after node has been offline for a while), bitcoind holds large amount of unsaved data in memory and can take well over 30 seconds to shut down gracefully.
+
+[wakeful](https://github.com/sunknudsen/wakeful) prevents automatic sleep, but forced sleep (closing lid or using Apple menu → Sleep) cannot be prevented — macOS sleeps 30 seconds after sleep is requested. wakeful uses that window to stop node: services are asked to stop gracefully and, when still running after 15 seconds, killed so Colima can be stopped and external volume ejected before computer sleeps. When bitcoind needs more time than that, it is killed mid-shutdown (or computer sleeps while node is still writing to external volume), which can lead to data corruption.
+
+Before closing lid or putting computer to sleep, stop node using <kbd>Ctrl+C</kbd> and wait for volume to be ejected.
+
 ## Usage
 
 Using Mullvad profile is recommended during initial block download to considerably speed things up (initial block download is expected to take about 48-72 hours using defaults on fast Internet connection and using wired Ethernet connection is recommended).
+
+**Do not close lid or put computer to sleep during initial block download as this can lead to data corruption (see [caveats](#sleep-during-initial-block-download)).**
 
 Using Tor outbound-only profile is recommended when running node on the go over cellular networks (**warning:** block download can still use considerable bandwidth so syncing node beforehand is recommended).
 
@@ -133,7 +143,7 @@ Using Tor outbound-only profile is recommended when running node on the go over 
 ```console
 $ mullvad connect
 
-$ wakeful --grace-period 600 utilities/run.sh \
+$ wakeful utilities/run.sh \
   --profile bitcoin-core-over-mullvad \
   --volume /Volumes/Docker
 ```
@@ -143,7 +153,7 @@ $ wakeful --grace-period 600 utilities/run.sh \
 > Heads-up: replace `Docker` with external volume name (if applicable).
 
 ```console
-$ wakeful --grace-period 600 utilities/run.sh \
+$ wakeful utilities/run.sh \
   --profile bitcoin-core-over-tor \
   --volume /Volumes/Docker
 ```
@@ -153,7 +163,7 @@ $ wakeful --grace-period 600 utilities/run.sh \
 > Heads-up: replace `Docker` with external volume name (if applicable).
 
 ```console
-$ wakeful --grace-period 600 utilities/run.sh \
+$ wakeful utilities/run.sh \
   --profile bitcoin-core-over-tor-outbound-only \
   --volume /Volumes/Docker
 ```
@@ -203,7 +213,7 @@ $ utilities/update-dotenv.sh
 > Heads-up: running Bitcoin node will automatically trigger upgrade.
 
 ```console
-$ wakeful --grace-period 600 utilities/run.sh \
+$ wakeful utilities/run.sh \
   --profile bitcoin-core-over-tor \
   --volume /Volumes/Docker
 ```
@@ -221,7 +231,7 @@ Once aliases have been created, one can run `bitcoin-node` to start Bitcoin node
 ```console
 $ cat << 'EOF' >> $HOME/.zshrc
 # Set bitcoin-node-docker aliases
-alias bitcoin-node="wakeful --grace-period 600 $HOME/bitcoin-node-docker/utilities/run.sh --profile bitcoin-core-over-tor --volume /Volumes/Docker"
+alias bitcoin-node="wakeful $HOME/bitcoin-node-docker/utilities/run.sh --profile bitcoin-core-over-tor --volume /Volumes/Docker"
 alias electrum="$HOME/bitcoin-node-docker/electrum/run.sh"
 EOF
 

@@ -137,6 +137,9 @@ fi
 
 eject_volume=true
 
+# Wait for Compose to stop services before cleaning up (SIGINT stops services gracefully and subsequent SIGTERM kills them)
+trap : INT TERM
+
 # Compose exits with non-zero status when stopped using Ctrl+C (cleanup stops Colima and ejects volume either way)
 docker compose \
   --profile "${profile}" \
