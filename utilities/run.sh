@@ -97,9 +97,7 @@ fi
 colima_config="${COLIMA_HOME}/bitcoin-node/colima.yaml"
 firewall_rule_prefix="^[[:space:]]+nft add rule ip filter BITCOIN_NODE ip saddr 172\.18\.0\.3"
 
-if colima --profile bitcoin-node status > /dev/null 2>&1; then
-  colima --profile bitcoin-node stop
-fi
+colima --profile bitcoin-node stop || true
 
 if [[ "${profile}" == *"mullvad"* ]]; then
   sed -i '' 's/ip daddr 172\.18\.0\.2 tcp dport {9050,9051}/ip daddr 10.64.0.1 tcp dport 1080/' "${colima_config}"
@@ -120,6 +118,7 @@ fi
 eject_volume=false
 
 cleanup() {
+  trap '' INT TERM
   colima --profile bitcoin-node stop
   if [[ "${eject_volume}" == true ]]; then
     diskutil eject "${COLIMA_HOME}"
