@@ -10,6 +10,8 @@ profile="$default_profile"
 
 project_directory=$(cd "$(dirname "${0}")" && cd ../ && pwd)
 
+version=$(cat "${project_directory}/VERSION")
+
 show_help() {
   cat << EOF
 Usage: run.sh [options]
@@ -22,6 +24,7 @@ Options:
   -v, --volume <volume>     Volume to use for COLIMA_HOME
                             (default: $default_volume)
   -h, --help                Show this help message
+      --version             Show version
 
 Description:
   This script starts a Bitcoin node by:
@@ -65,6 +68,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       show_help
+      exit 0
+      ;;
+    --version)
+      echo "bitcoin-node-docker version ${version}"
       exit 0
       ;;
     -*)
