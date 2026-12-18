@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 
 bold=$(tput bold)
 red=$(tput setaf 1)
@@ -12,7 +12,7 @@ force="false"
 project_directory=$(cd "$(dirname "${0}")" && cd ../ && pwd)
 project_name=$(basename "${project_directory}" | tr "[:upper:]" "[:lower:]")
 
-if [[ "${1}" == "-h" || "${1}" == "--help" ]]; then
+show_help() {
   cat << EOF
 Usage: clone.sh [options]
 
@@ -54,8 +54,7 @@ Description:
 
   Destination volume should be as large as source volume.
 EOF
-  exit 0
-fi
+}
 
 while [[ $# -gt 0 ]]; do
   case "${1}" in
@@ -84,7 +83,8 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      shift
+      show_help
+      exit 0
       ;;
     -*)
       echo "Error: Unknown option: ${1}" >&2

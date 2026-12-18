@@ -1,8 +1,7 @@
-#!/bin/sh
+#!/bin/bash
 
-bold=$(tput bold)
-red=$(tput setaf 1)
-normal=$(tput sgr0)
+set -o errexit
+set -o pipefail
 
 default_volume="/Volumes/Docker"
 default_profile="bitcoin-core-over-tor"
@@ -11,7 +10,7 @@ profile="$default_profile"
 
 project_directory=$(cd "$(dirname "${0}")" && cd ../ && pwd)
 
-if [[ "${1}" == "-h" || "${1}" == "--help" ]]; then
+show_help() {
   cat << EOF
 Usage: run.sh [options]
 
@@ -38,8 +37,7 @@ Description:
   - bitcoin-core-over-tor-outbound-only: Bitcoin Core over Tor network
     (outbound-only)
 EOF
-  exit 0
-fi
+}
 
 while [[ $# -gt 0 ]]; do
   case "${1}" in
@@ -64,7 +62,8 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      shift
+      show_help
+      exit 0
       ;;
     -*)
       echo "Error: Unknown option: ${1}" >&2
@@ -80,12 +79,14 @@ done
 export COLIMA_HOME="${volume}"
 export DOCKER_HOST="unix://${COLIMA_HOME}/bitcoin-node/docker.sock"
 
-if ! mount | grep -q "on ${COLIMA_HOME}"; then
+if ! grep -q "on ${COLIMA_HOME}" <<< "$(mount)"; then
   echo "Error: Please connect ${COLIMA_HOME}" >&2
   exit 1
 fi
 
-colima --profile bitcoin-node stop
+if colima --profile bitcoin-node status > /dev/null 2>&1; then
+  colima --profile bitcoin-node stop
+fi
 
 if [[ "${profile}" == *"mullvad"* ]]; then
   sed -i '' 's/ip daddr 172\.18\.0\.2 tcp dport {9050,9051}/ip daddr 10.64.0.1 tcp dport 1080/' "${COLIMA_HOME}/bitcoin-node/colima.yaml"
@@ -93,13 +94,22 @@ elif [[ "${profile}" == *"tor"* ]]; then
   sed -i '' 's/ip daddr 10\.64\.0\.1 tcp dport 1080/ip daddr 172.18.0.2 tcp dport {9050,9051}/' "${COLIMA_HOME}/bitcoin-node/colima.yaml"
 fi
 
+eject_volume=false
+
+cleanup() {
+  colima --profile bitcoin-node stop
+  if [[ "${eject_volume}" == true ]]; then
+    diskutil eject "${COLIMA_HOME}"
+  fi
+}
+trap cleanup EXIT
+
 colima --profile bitcoin-node start
 
+eject_volume=true
+
+# Compose exits with non-zero status when stopped using Ctrl+C (cleanup stops Colima and ejects volume either way)
 docker compose \
   --profile "${profile}" \
   --project-directory "${project_directory}" \
-  up
-
-colima --profile bitcoin-node stop
-
-diskutil eject "${COLIMA_HOME}"
+  up || true
