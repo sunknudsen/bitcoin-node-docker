@@ -31,10 +31,14 @@ When using a Mac with passive cooling, running [utilities/monitor.sh](utilities/
 
 > Heads-up: running `git` will trigger “Command Line Tools” install unless already installed.
 
+> Heads-up: replace `v2.1.0` with desired [release](https://github.com/sunknudsen/bitcoin-node-docker/releases) tag.
+
 ```console
 $ git clone https://github.com/sunknudsen/bitcoin-node-docker.git
 
 $ cd bitcoin-node-docker
+
+$ git checkout v2.1.0
 ```
 
 ### Step 2: install [Homebrew](https://brew.sh/)
@@ -179,7 +183,7 @@ $ brew upgrade colima docker docker-buildx docker-compose sunknudsen/tap/wakeful
 > Heads-up: replace `v2.1.0` with desired [release](https://github.com/sunknudsen/bitcoin-node-docker/releases) tag.
 
 ```console
-$ git pull
+$ git fetch
 
 $ git checkout v2.1.0
 ```
@@ -202,12 +206,6 @@ $ utilities/update-dotenv.sh
 $ wakeful --grace-period 600 utilities/run.sh \
   --profile bitcoin-core-over-tor \
   --volume /Volumes/Docker
-```
-
-### Step 6: remove dangling images
-
-```console
-$ docker image prune
 ```
 
 ## Extras
