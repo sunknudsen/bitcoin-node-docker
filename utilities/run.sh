@@ -27,9 +27,11 @@ Description:
   This script starts a Bitcoin node by:
   1. Checking if specified volume is mounted
   2. Provisioning Colima firewall rules based on specified profile
+     (aborts if rules are missing from colima.yaml)
   3. Starting Colima using bitcoin-node profile
-  4. Running Docker Compose using specified profile
-  5. Stopping Colima and ejecting volume when done
+  4. Making sure firewall rules are enforced by virtual machine
+  5. Running Docker Compose using specified profile
+  6. Stopping Colima and ejecting volume when done
 
   Docker Compose profiles:
   - bitcoin-core-over-mullvad: Bitcoin Core over Mullvad VPN
@@ -92,14 +94,27 @@ if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --
   exit 1
 fi
 
+colima_config="${COLIMA_HOME}/bitcoin-node/colima.yaml"
+firewall_rule_prefix="^[[:space:]]+nft add rule ip filter BITCOIN_NODE ip saddr 172\.18\.0\.3"
+
 if colima --profile bitcoin-node status > /dev/null 2>&1; then
   colima --profile bitcoin-node stop
 fi
 
 if [[ "${profile}" == *"mullvad"* ]]; then
-  sed -i '' 's/ip daddr 172\.18\.0\.2 tcp dport {9050,9051}/ip daddr 10.64.0.1 tcp dport 1080/' "${COLIMA_HOME}/bitcoin-node/colima.yaml"
+  sed -i '' 's/ip daddr 172\.18\.0\.2 tcp dport {9050,9051}/ip daddr 10.64.0.1 tcp dport 1080/' "${colima_config}"
+  firewall_destination="ip daddr 10\.64\.0\.1 tcp dport 1080"
 elif [[ "${profile}" == *"tor"* ]]; then
-  sed -i '' 's/ip daddr 10\.64\.0\.1 tcp dport 1080/ip daddr 172.18.0.2 tcp dport {9050,9051}/' "${COLIMA_HOME}/bitcoin-node/colima.yaml"
+  sed -i '' 's/ip daddr 10\.64\.0\.1 tcp dport 1080/ip daddr 172.18.0.2 tcp dport {9050,9051}/' "${colima_config}"
+  firewall_destination="ip daddr 172\.18\.0\.2 tcp dport \{9050,9051\}"
+else
+  echo "Error: Cannot provision firewall rules for ${profile} profile" >&2
+  exit 1
+fi
+
+if ! grep -qE "${firewall_rule_prefix} ${firewall_destination} counter accept" "${colima_config}" || ! grep -qE "${firewall_rule_prefix} counter drop" "${colima_config}"; then
+  echo "Error: Cannot find firewall rules in ${colima_config} (see colima.yaml.sample)" >&2
+  exit 1
 fi
 
 eject_volume=false
@@ -113,6 +128,13 @@ cleanup() {
 trap cleanup EXIT
 
 colima --profile bitcoin-node start
+
+firewall=$(colima --profile bitcoin-node ssh -- sudo nft list table ip filter 2> /dev/null || true)
+
+if ! grep -q "jump BITCOIN_NODE" <<< "${firewall}" || ! grep -qE "ip saddr 172\.18\.0\.3 .*drop" <<< "${firewall}"; then
+  echo "Error: Firewall rules are not enforced by virtual machine" >&2
+  exit 1
+fi
 
 eject_volume=true
 
