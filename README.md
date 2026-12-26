@@ -81,6 +81,8 @@ $ cp config.json.sample $HOME/.docker/config.json
 
 > Heads-up: Colima virtual machine image ships with Docker and containerd that may be months old and are not covered by security updates, so they are updated using `colima update` (see [upgrade](#upgrade)).
 
+> Heads-up: package manager is locked while security updates are being installed, so command that precedes `colima update` waits until they are installed (which may take a few minutes).
+
 ```console
 $ export COLIMA_HOME=/Volumes/Docker
 
@@ -92,6 +94,8 @@ $ colima --profile bitcoin-node start \
   --cpu 2 \
   --disk 2048 \
   --memory 4
+
+$ colima --profile bitcoin-node ssh -- sh -c "while systemctl is-active --quiet security-upgrades; do sleep 5; done"
 
 $ colima --profile bitcoin-node update
 ```
@@ -228,12 +232,16 @@ $ utilities/update-colima-config.sh --volume /Volumes/Docker
 
 > Heads-up: updates Docker and containerd running in virtual machine, which are not covered by security updates installed in background.
 
+> Heads-up: package manager is locked while security updates are being installed, so command that precedes `colima update` waits until they are installed (which may take a few minutes).
+
 > Heads-up: `docker compose down` removes containers and networks so they are created using current settings on next run (volumes are kept), which is required when upgrading from version older than v2.3.0 (replace `bitcoin-core-over-tor` with profile used to run Bitcoin node).
 
 ```console
 $ export COLIMA_HOME=/Volumes/Docker
 
 $ colima --profile bitcoin-node start
+
+$ colima --profile bitcoin-node ssh -- sh -c "while systemctl is-active --quiet security-upgrades; do sleep 5; done"
 
 $ colima --profile bitcoin-node update
 
