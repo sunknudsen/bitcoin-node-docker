@@ -30,7 +30,8 @@ Description:
   This script starts a Bitcoin node by:
   1. Checking if specified volume is mounted
   2. Provisioning Colima firewall rules based on specified profile
-     (aborts if rules are missing from colima.yaml)
+     (aborts if rules are missing from colima.yaml or if bind mounts
+     are not disabled in colima.yaml)
   3. Starting Colima using bitcoin-node profile
   4. Making sure firewall rules are enforced by virtual machine
   5. Making sure inter-container communication is disabled by Docker
@@ -148,6 +149,13 @@ for firewall_config_rule in "${firewall_config_rules[@]}"; do
     exit 1
   fi
 done
+
+# Make sure bind mounts are disabled in colima.yaml (null disables bind mounts while [] mounts home directory as
+# writable) so nothing is shared with virtual machine
+if ! grep --extended-regexp --quiet "^mounts: null$" "${colima_config}"; then
+  echo "Error: Cannot find mounts: null in ${colima_config} (see colima.yaml.sample)" >&2
+  exit 1
+fi
 
 # Print rules of given chain from nft list table output
 chain_rules() {

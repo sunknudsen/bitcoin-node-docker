@@ -246,6 +246,8 @@ sshPort: 0
 #
 # Colima default behaviour: $HOME is mounted as writable.
 # Default: []
+#
+# null disables mounts (same as --mount none) while [] mounts $HOME as writable.
 mounts: null
 
 # Specify a custom disk image for the virtual machine.
