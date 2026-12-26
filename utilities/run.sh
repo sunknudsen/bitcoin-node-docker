@@ -136,6 +136,7 @@ firewall_config_rules=(
   "sysctl --write net\.bridge\.bridge-nf-call-iptables=1"
   "sysctl --write net\.bridge\.bridge-nf-call-ip6tables=1"
   "nft insert rule ip filter DOCKER-USER ip saddr 172\.18\.0\.0/24 jump ${firewall_chain}"
+  "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.2 ip daddr 172\.18\.0\.3 tcp dport 8333 counter accept"
   "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.3 ${firewall_destination} counter accept"
   "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.4 ip daddr 172\.18\.0\.3 tcp dport \{8332,8333\} counter accept"
   "nft add rule ip filter ${firewall_chain} counter drop"
@@ -173,6 +174,7 @@ firewall_enforced() {
   ipv6_docker_user=$(chain_rules DOCKER-USER <<< "${ipv6}")
   [[ "${bridge}" == $'1\n1' ]] &&
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.0/24 jump ${firewall_chain}$" <<< "${ipv4_docker_user}" &&
+    grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.2 ip daddr 172\.18\.0\.3 tcp dport 8333 ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.3 ${firewall_enforced_destination} ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.4 ip daddr 172\.18\.0\.3 tcp dport (\{ 8332, 8333 \}|8332-8333) ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*${firewall_counter} drop$" <<< "${ipv4_chain}" &&
