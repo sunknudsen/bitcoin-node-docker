@@ -107,6 +107,7 @@ fi
 colima_config="${COLIMA_HOME}/bitcoin-node/colima.yaml"
 firewall_chain=BITCOIN_NODE
 firewall_counter="counter packets [0-9]+ bytes [0-9]+"
+firewall_ranges="10\.0\.0\.0/8, 100\.64\.0\.0/10, 169\.254\.0\.0/16, 172\.16\.0\.0/12, 192\.168\.0\.0/16"
 
 if [[ ! -f "${colima_config}" ]]; then
   echo "Error: Cannot find ${colima_config} (see colima.yaml.sample)" >&2
@@ -140,6 +141,7 @@ firewall_config_rules=(
   "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.3 ${firewall_destination} counter accept"
   "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.4 ip daddr 172\.18\.0\.3 tcp dport \{8332,8333\} counter accept"
   "nft add rule ip filter ${firewall_chain} counter drop"
+  "nft insert rule ip filter DOCKER-USER ip saddr 172\.19\.0\.0/24 ip daddr \{ ${firewall_ranges} \} counter drop"
   "nft insert rule ip6 filter DOCKER-USER jump ${firewall_chain}"
   "nft add rule ip6 filter ${firewall_chain} counter drop"
 )
@@ -178,6 +180,7 @@ firewall_enforced() {
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.3 ${firewall_enforced_destination} ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.4 ip daddr 172\.18\.0\.3 tcp dport (\{ 8332, 8333 \}|8332-8333) ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*${firewall_counter} drop$" <<< "${ipv4_chain}" &&
+    grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.19\.0\.0/24 ip daddr \{ ${firewall_ranges} \} ${firewall_counter} drop$" <<< "${ipv4_docker_user}" &&
     grep --extended-regexp --quiet "^[[:space:]]*jump ${firewall_chain}$" <<< "${ipv6_docker_user}" &&
     grep --extended-regexp --quiet "^[[:space:]]*${firewall_counter} drop$" <<< "${ipv6_chain}"
 }
