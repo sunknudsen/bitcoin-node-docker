@@ -215,6 +215,9 @@ provision:
       nft add chain ip6 filter BITCOIN_NODE
       nft insert rule ip6 filter DOCKER-USER jump BITCOIN_NODE
       nft add rule ip6 filter BITCOIN_NODE counter drop
+  - mode: system
+    script: |
+      systemd-run --collect --unit security-upgrades /bin/sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update && { command -v unattended-upgrade > /dev/null || apt-get install --yes unattended-upgrades; } && unattended-upgrade' || true
 
 # Modify ~/.ssh/config automatically to include a SSH config for the virtual machine.
 # SSH config will still be generated in $COLIMA_HOME/ssh_config regardless.

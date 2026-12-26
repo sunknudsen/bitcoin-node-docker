@@ -77,6 +77,10 @@ $ cp config.json.sample $HOME/.docker/config.json
 
 > Heads-up: replace `Docker` with external volume name and adjust `cpu` and `memory` if hardware can handle heavier workloads (defaults are optimized for Apple silicon MacBook Air computers with 8GB of memory and passive cooling).
 
+> Heads-up: `colima.yaml.sample` provisions firewall rules and installs security updates of virtual machine (including kernel) in background whenever virtual machine is running (upgraded kernel is used on next start).
+
+> Heads-up: Colima virtual machine image ships with Docker and containerd that may be months old and are not covered by security updates, so they are updated using `colima update` (see [upgrade](#upgrade)).
+
 ```console
 $ export COLIMA_HOME=/Volumes/Docker
 
@@ -88,6 +92,8 @@ $ colima --profile bitcoin-node start \
   --cpu 2 \
   --disk 2048 \
   --memory 4
+
+$ colima --profile bitcoin-node update
 ```
 
 ### Step 7: configure .env
@@ -185,7 +191,7 @@ $ electrum/run.sh
 ### Step 2: upgrade dependencies
 
 ```console
-$ brew upgrade colima docker docker-buildx docker-compose sunknudsen/tap/wakeful
+$ brew upgrade colima docker docker-buildx docker-compose lima sunknudsen/tap/wakeful
 ```
 
 ### Step 3: upgrade repo
@@ -206,7 +212,25 @@ $ git checkout v2.2.0
 $ utilities/update-dotenv.sh
 ```
 
-### Step 5: run Bitcoin node
+### Step 5: update Docker
+
+> Heads-up: replace `Docker` with external volume name (if applicable) and reconnect external volume if it was ejected when stopping Bitcoin node.
+
+> Heads-up: updates Docker and containerd running in virtual machine, which are not covered by security updates installed in background.
+
+> Heads-up: to install security updates in background when using volume configured before v2.3.0, copy second `provision` entry of `colima.yaml.sample` to `${COLIMA_HOME}/bitcoin-node/colima.yaml`.
+
+```console
+$ export COLIMA_HOME=/Volumes/Docker
+
+$ colima --profile bitcoin-node start
+
+$ colima --profile bitcoin-node update
+
+$ colima --profile bitcoin-node stop
+```
+
+### Step 6: run Bitcoin node
 
 > Heads-up: replace `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
 
