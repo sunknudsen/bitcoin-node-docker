@@ -212,13 +212,21 @@ $ git checkout v2.2.0
 $ utilities/update-dotenv.sh
 ```
 
-### Step 5: update Docker
+### Step 5: update Colima config
 
 > Heads-up: replace `Docker` with external volume name (if applicable) and reconnect external volume if it was ejected when stopping Bitcoin node.
 
-> Heads-up: updates Docker and containerd running in virtual machine, which are not covered by security updates installed in background.
+> Heads-up: `colima.yaml.sample` may have changed since Colima was configured, so `utilities/update-colima-config.sh` replaces `colima.yaml` with `colima.yaml.sample` while keeping `cpu`, `disk` and `memory` (other changes made to `colima.yaml` are not kept, see `colima.yaml.backup`).
 
-> Heads-up: when using volume configured before v2.3.0, replace `provision` of `${COLIMA_HOME}/bitcoin-node/colima.yaml` with `provision` of `colima.yaml.sample` (firewall rules now apply to traffic between containers and security updates are installed in background).
+```console
+$ utilities/update-colima-config.sh --volume /Volumes/Docker
+```
+
+### Step 6: update Docker
+
+> Heads-up: replace `Docker` with external volume name (if applicable).
+
+> Heads-up: updates Docker and containerd running in virtual machine, which are not covered by security updates installed in background.
 
 > Heads-up: `docker compose down` removes containers and networks so they are created using current settings on next run (volumes are kept), which is required when upgrading from version older than v2.3.0 (replace `bitcoin-core-over-tor` with profile used to run Bitcoin node).
 
@@ -234,7 +242,7 @@ $ DOCKER_HOST=unix://${COLIMA_HOME}/bitcoin-node/docker.sock docker compose --pr
 $ colima --profile bitcoin-node stop
 ```
 
-### Step 6: run Bitcoin node
+### Step 7: run Bitcoin node
 
 > Heads-up: replace `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
 
