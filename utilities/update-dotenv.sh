@@ -46,8 +46,17 @@ github_version() {
     | grep '"tag_name":' | sed -E 's/.*"tag_name": *"v?([^"]+)".*/\1/'
 }
 
+project_directory=$(cd "$(dirname "${0}")" && cd ../ && pwd)
+
+env_file="${project_directory}/.env"
+
+if [[ ! -f "${env_file}" ]]; then
+  echo "${bold}${red}Error: cannot find ${env_file} (see .env.sample)${normal}" >&2
+  exit 1
+fi
+
 annotation() {
-  current=$(grep "^${1}=" .env | cut -d "=" -f 2)
+  current=$(grep "^${1}=" "${env_file}" | cut -d "=" -f 2)
   if [[ -z "${2}" ]]; then
     printf " (could not fetch)"
   elif [[ "${2}" == "${current}" ]]; then
@@ -62,7 +71,11 @@ update_version() {
   printf "${bold}Update ${1} to %s (y or n)?${normal} " "${2}"
   read -r answer
   if [[ "${answer}" == "y" ]]; then
-    sed -i '' "s/^${1}=.*/${1}=${2}/" .env
+    # .env may be symlink, which sed cannot edit in place, so updated content is written through it
+    if ! updated=$(sed "s/^${1}=.*/${1}=${2}/" "${env_file}") || ! printf "%s\n" "${updated}" > "${env_file}"; then
+      echo "${bold}${red}Error: cannot update ${1} in ${env_file}${normal}" >&2
+      exit 1
+    fi
   fi
 }
 
