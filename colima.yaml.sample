@@ -205,13 +205,16 @@ cpuType: ""
 provision:
   - mode: system
     script: |
+      set -o errexit
+      modprobe br_netfilter
+      sysctl --write net.bridge.bridge-nf-call-iptables=1
+      sysctl --write net.bridge.bridge-nf-call-ip6tables=1
       nft add chain ip filter BITCOIN_NODE
       nft insert rule ip filter DOCKER-USER ip saddr 172.18.0.0/24 jump BITCOIN_NODE
       nft add rule ip filter BITCOIN_NODE ct state related,established counter accept
       nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.3 ip daddr 172.18.0.2 tcp dport {9050,9051} counter accept
-      nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.3 counter drop
       nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.4 ip daddr 172.18.0.3 tcp dport {8332,8333} counter accept
-      nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.4 counter drop
+      nft add rule ip filter BITCOIN_NODE counter drop
       nft add chain ip6 filter BITCOIN_NODE
       nft insert rule ip6 filter DOCKER-USER jump BITCOIN_NODE
       nft add rule ip6 filter BITCOIN_NODE counter drop

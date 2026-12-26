@@ -222,6 +222,9 @@ networks:
         - gateway: 172.19.0.1
           subnet: 172.19.0.0/24
   private:
+    # Failsafe: Docker drops traffic between containers unless accepted by firewall rules (see colima.yaml.sample)
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
     ipam:
       config:
         - gateway: 172.18.0.1

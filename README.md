@@ -218,7 +218,9 @@ $ utilities/update-dotenv.sh
 
 > Heads-up: updates Docker and containerd running in virtual machine, which are not covered by security updates installed in background.
 
-> Heads-up: to install security updates in background when using volume configured before v2.3.0, copy second `provision` entry of `colima.yaml.sample` to `${COLIMA_HOME}/bitcoin-node/colima.yaml`.
+> Heads-up: when using volume configured before v2.3.0, replace `provision` of `${COLIMA_HOME}/bitcoin-node/colima.yaml` with `provision` of `colima.yaml.sample` (firewall rules now apply to traffic between containers and security updates are installed in background).
+
+> Heads-up: `docker compose down` removes containers and networks so they are created using current settings on next run (volumes are kept), which is required when upgrading from version older than v2.3.0 (replace `bitcoin-core-over-tor` with profile used to run Bitcoin node).
 
 ```console
 $ export COLIMA_HOME=/Volumes/Docker
@@ -226,6 +228,8 @@ $ export COLIMA_HOME=/Volumes/Docker
 $ colima --profile bitcoin-node start
 
 $ colima --profile bitcoin-node update
+
+$ DOCKER_HOST=unix://${COLIMA_HOME}/bitcoin-node/docker.sock docker compose --profile bitcoin-core-over-tor down
 
 $ colima --profile bitcoin-node stop
 ```
