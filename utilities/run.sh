@@ -106,6 +106,7 @@ fi
 
 colima_config="${COLIMA_HOME}/bitcoin-node/colima.yaml"
 firewall_chain=BITCOIN_NODE
+firewall_build_chain=BITCOIN_NODE_BUILD
 firewall_counter="counter packets [0-9]+ bytes [0-9]+"
 firewall_ranges="10\.0\.0\.0/8, 100\.64\.0\.0/10, 169\.254\.0\.0/16, 172\.16\.0\.0/12, 192\.168\.0\.0/16"
 
@@ -142,6 +143,8 @@ firewall_config_rules=(
   "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.4 ip daddr 172\.18\.0\.3 tcp dport \{8332,8333\} counter accept"
   "nft add rule ip filter ${firewall_chain} counter drop"
   "nft insert rule ip filter DOCKER-USER ip saddr 172\.19\.0\.0/24 ip daddr \{ ${firewall_ranges} \} counter drop"
+  "nft insert rule ip filter DOCKER-USER iifname docker0 jump ${firewall_build_chain}"
+  "nft add rule ip filter ${firewall_build_chain} ip daddr \{ ${firewall_ranges} \} counter drop"
   "nft insert rule ip6 filter DOCKER-USER jump ${firewall_chain}"
   "nft add rule ip6 filter ${firewall_chain} counter drop"
 )
@@ -166,10 +169,11 @@ chain_rules() {
 }
 
 firewall_enforced() {
-  local bridge ipv4 ipv4_chain ipv4_docker_user ipv6 ipv6_chain ipv6_docker_user
+  local bridge ipv4 ipv4_build_chain ipv4_chain ipv4_docker_user ipv6 ipv6_chain ipv6_docker_user
   bridge=$(colima --profile bitcoin-node ssh -- sysctl --values net.bridge.bridge-nf-call-iptables net.bridge.bridge-nf-call-ip6tables 2> /dev/null | tr -d "\r" || true)
   ipv4=$(colima --profile bitcoin-node ssh -- sudo nft list table ip filter 2> /dev/null || true)
   ipv6=$(colima --profile bitcoin-node ssh -- sudo nft list table ip6 filter 2> /dev/null || true)
+  ipv4_build_chain=$(chain_rules "${firewall_build_chain}" <<< "${ipv4}")
   ipv4_chain=$(chain_rules "${firewall_chain}" <<< "${ipv4}")
   ipv4_docker_user=$(chain_rules DOCKER-USER <<< "${ipv4}")
   ipv6_chain=$(chain_rules "${firewall_chain}" <<< "${ipv6}")
@@ -181,6 +185,8 @@ firewall_enforced() {
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.4 ip daddr 172\.18\.0\.3 tcp dport (\{ 8332, 8333 \}|8332-8333) ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*${firewall_counter} drop$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.19\.0\.0/24 ip daddr \{ ${firewall_ranges} \} ${firewall_counter} drop$" <<< "${ipv4_docker_user}" &&
+    grep --extended-regexp --quiet "^[[:space:]]*iifname \"?docker0\"? jump ${firewall_build_chain}$" <<< "${ipv4_docker_user}" &&
+    grep --extended-regexp --quiet "^[[:space:]]*ip daddr \{ ${firewall_ranges} \} ${firewall_counter} drop$" <<< "${ipv4_build_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*jump ${firewall_chain}$" <<< "${ipv6_docker_user}" &&
     grep --extended-regexp --quiet "^[[:space:]]*${firewall_counter} drop$" <<< "${ipv6_chain}"
 }
