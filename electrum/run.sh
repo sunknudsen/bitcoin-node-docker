@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     *)
-      echo "Unknown option: ${1}" >&2
+      echo "Error: unknown option: ${1}" >&2
       exit 1
       ;;
   esac

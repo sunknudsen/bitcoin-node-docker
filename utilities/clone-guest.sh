@@ -34,7 +34,7 @@ for device in /dev/vd[b-z] /dev/vd[b-z][0-9]*; do
 done
 
 if [[ -z "${source_device}" || -z "${destination_device}" ]]; then
-  echo "Error: Cannot find source and destination data disks" >&2
+  echo "Error: cannot find source and destination data disks" >&2
   exit 1
 fi
 
@@ -53,12 +53,12 @@ dataset_volumes() {
 }
 
 if ! source_volumes=$(dataset_volumes /mnt/source); then
-  echo "Error: Cannot find source Docker volumes (make sure source virtual machine was stopped gracefully)" >&2
+  echo "Error: cannot find source Docker volumes (make sure source virtual machine was stopped gracefully)" >&2
   exit 1
 fi
 
 if ! destination_volumes=$(dataset_volumes /mnt/destination); then
-  echo "Error: Cannot find destination Docker volumes (make sure destination virtual machine was stopped gracefully)" >&2
+  echo "Error: cannot find destination Docker volumes (make sure destination virtual machine was stopped gracefully)" >&2
   exit 1
 fi
 
@@ -66,7 +66,7 @@ source_height=$(find "${source_volumes}/${project_name}_bitcoind/_data/blocks" -
 destination_height=$(find "${destination_volumes}/${project_name}_bitcoind/_data/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
 
 if [[ "${force}" != "true" && -n "${source_height}" && -n "${destination_height}" ]] && (( 10#${destination_height} > 10#${source_height} )); then
-  echo "Error: Destination dataset is ahead of source dataset (are --source and --destination reversed? use --force to override)" >&2
+  echo "Error: destination dataset is ahead of source dataset (are --source and --destination reversed? use --force to override)" >&2
   exit 1
 fi
 

@@ -122,18 +122,18 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -*)
-      echo "Error: Unknown option: ${1}" >&2
+      echo "Error: unknown option: ${1}" >&2
       exit 1
       ;;
     *)
-      echo "Error: Unexpected argument: ${1}" >&2
+      echo "Error: unexpected argument: ${1}" >&2
       exit 1
       ;;
   esac
 done
 
 if [[ ! -d "${volume}" ]]; then
-  printf "Error: Volume not found: %s\n" "${volume}" >&2
+  printf "Error: volume not found: %s\n" "${volume}" >&2
   exit 1
 fi
 

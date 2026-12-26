@@ -64,7 +64,7 @@ while [[ $# -gt 0 ]]; do
         volume="${2}"
         shift
       else
-        echo "Error: --volume requires value" >&2
+        echo "Error: --volume requires a value" >&2
         exit 1
       fi
       shift
@@ -78,11 +78,11 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     -*)
-      echo "Error: Unknown option: ${1}" >&2
+      echo "Error: unknown option: ${1}" >&2
       exit 1
       ;;
     *)
-      echo "Error: Unexpected argument: ${1}" >&2
+      echo "Error: unexpected argument: ${1}" >&2
       exit 1
       ;;
   esac
@@ -91,8 +91,8 @@ done
 export COLIMA_HOME="${volume}"
 export DOCKER_HOST="unix://${COLIMA_HOME}/bitcoin-node/docker.sock"
 
-if ! grep -q "on ${COLIMA_HOME}" <<< "$(mount)"; then
-  echo "Error: Please connect ${COLIMA_HOME}" >&2
+if ! grep --quiet "on ${COLIMA_HOME}" <<< "$(mount)"; then
+  echo "Error: please connect ${COLIMA_HOME}" >&2
   exit 1
 fi
 
@@ -111,7 +111,7 @@ firewall_counter="counter packets [0-9]+ bytes [0-9]+"
 firewall_ranges="10\.0\.0\.0/8, 100\.64\.0\.0/10, 169\.254\.0\.0/16, 172\.16\.0\.0/12, 192\.168\.0\.0/16"
 
 if [[ ! -f "${colima_config}" ]]; then
-  echo "Error: Cannot find ${colima_config} (see colima.yaml.sample)" >&2
+  echo "Error: cannot find ${colima_config} (see colima.yaml.sample)" >&2
   exit 1
 fi
 
@@ -127,7 +127,7 @@ elif [[ "${profile}" == *"tor"* ]]; then
   firewall_destination="ip daddr 172\.18\.0\.2 tcp dport \{9050,9051\}"
   firewall_enforced_destination="ip daddr 172\.18\.0\.2 tcp dport (\{ 9050, 9051 \}|9050-9051)"
 else
-  echo "Error: Cannot provision firewall rules for ${profile} profile" >&2
+  echo "Error: cannot provision firewall rules for ${profile} profile" >&2
   exit 1
 fi
 
@@ -151,7 +151,7 @@ firewall_config_rules=(
 
 for firewall_config_rule in "${firewall_config_rules[@]}"; do
   if ! grep --extended-regexp --quiet "^[[:space:]]+${firewall_config_rule}$" "${colima_config}"; then
-    echo "Error: Cannot find firewall rules in ${colima_config} (update Colima config using utilities/update-colima-config.sh)" >&2
+    echo "Error: cannot find firewall rules in ${colima_config} (update Colima config using utilities/update-colima-config.sh)" >&2
     exit 1
   fi
 done
@@ -159,7 +159,7 @@ done
 # Make sure bind mounts are disabled in colima.yaml (null disables bind mounts while [] mounts home directory as
 # writable) so nothing is shared with virtual machine
 if ! grep --extended-regexp --quiet "^mounts: null$" "${colima_config}"; then
-  echo "Error: Cannot find mounts: null in ${colima_config} (update Colima config using utilities/update-colima-config.sh)" >&2
+  echo "Error: cannot find mounts: null in ${colima_config} (update Colima config using utilities/update-colima-config.sh)" >&2
   exit 1
 fi
 
@@ -205,7 +205,7 @@ trap cleanup EXIT
 colima --profile bitcoin-node start
 
 if ! firewall_enforced; then
-  echo "Error: Firewall rules are not enforced by virtual machine" >&2
+  echo "Error: firewall rules are not enforced by virtual machine" >&2
   exit 1
 fi
 
@@ -222,7 +222,7 @@ docker compose \
 # traffic between containers that firewall rules do not accept, should firewall rules be missing)
 private_network=$(docker network ls --filter label=com.docker.compose.network=private --format '{{.Name}}' 2> /dev/null || true)
 if [[ "$(docker network inspect "${private_network:-missing}" --format '{{index .Options "com.docker.network.bridge.enable_icc"}}' 2> /dev/null || true)" != false ]]; then
-  echo "Error: Inter-container communication is not disabled by Docker on private network (see upgrade section of README)" >&2
+  echo "Error: inter-container communication is not disabled by Docker on private network (see upgrade section of README)" >&2
   exit 1
 fi
 

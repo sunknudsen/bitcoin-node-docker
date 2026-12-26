@@ -87,11 +87,11 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     -*)
-      echo "Error: Unknown option: ${1}" >&2
+      echo "Error: unknown option: ${1}" >&2
       exit 1
       ;;
     *)
-      echo "Error: Unexpected argument: ${1}" >&2
+      echo "Error: unexpected argument: ${1}" >&2
       exit 1
       ;;
   esac
@@ -108,7 +108,7 @@ if [[ "${destination}" == "${source}" ]]; then
 fi
 
 if ! command -v limactl > /dev/null; then
-  echo "Error: Cannot find limactl" >&2
+  echo "Error: cannot find limactl" >&2
   exit 1
 fi
 
@@ -122,18 +122,18 @@ fi
 
 export COLIMA_HOME="${source}"
 
-if ! mount | grep "on ${COLIMA_HOME} (" | grep -q "apfs"; then
-  echo "Error: Please connect ${COLIMA_HOME} (must be APFS volume)" >&2
+if ! mount | grep "on ${COLIMA_HOME} (" | grep --quiet "apfs"; then
+  echo "Error: please connect ${COLIMA_HOME} (must be APFS volume)" >&2
   exit 1
 fi
 
-if ! mount | grep -q "on ${destination} ("; then
-  echo "Error: Please connect ${destination}" >&2
+if ! mount | grep --quiet "on ${destination} ("; then
+  echo "Error: please connect ${destination}" >&2
   exit 1
 fi
 
-if colima list --json 2> /dev/null | grep -q '"status":"Running"'; then
-  echo "Error: Please stop Bitcoin node" >&2
+if colima list --json 2> /dev/null | grep --quiet '"status":"Running"'; then
+  echo "Error: please stop Bitcoin node" >&2
   exit 1
 fi
 
@@ -144,7 +144,7 @@ source_symlink="${destination}/_lima/_disks/bitcoin-node-dataset-source"
 destination_symlink="${destination}/_lima/_disks/bitcoin-node-dataset-destination"
 
 if [[ ! -f "${source_datadisk}" ]]; then
-  echo "Error: Cannot find ${source_datadisk}" >&2
+  echo "Error: cannot find ${source_datadisk}" >&2
   exit 1
 fi
 
@@ -161,7 +161,7 @@ printf "${bold}Provisioning destination virtual machine…${normal}\n"
 COLIMA_HOME="${destination}" colima --profile bitcoin-node start
 
 if [[ -n "$(DOCKER_HOST="${destination_docker_host}" docker ps --filter volume="${project_name}_bitcoind" --quiet)" || -n "$(DOCKER_HOST="${destination_docker_host}" docker ps --filter volume="${project_name}_electrs" --quiet)" ]]; then
-  echo "Error: Please stop Bitcoin node on destination" >&2
+  echo "Error: please stop Bitcoin node on destination" >&2
   exit 1
 fi
 
@@ -175,7 +175,7 @@ done
 COLIMA_HOME="${destination}" colima --profile bitcoin-node stop
 
 if [[ ! -f "${destination_datadisk}" ]]; then
-  echo "Error: Cannot find ${destination_datadisk}" >&2
+  echo "Error: cannot find ${destination_datadisk}" >&2
   exit 1
 fi
 
@@ -192,17 +192,17 @@ datadisk_uuid() {
 }
 
 if ! source_uuid=$(datadisk_uuid "${source_datadisk}"); then
-  echo "Error: Cannot find ext4 filesystem on ${source_datadisk}" >&2
+  echo "Error: cannot find ext4 filesystem on ${source_datadisk}" >&2
   exit 1
 fi
 
 if ! destination_uuid=$(datadisk_uuid "${destination_datadisk}"); then
-  echo "Error: Cannot find ext4 filesystem on ${destination_datadisk}" >&2
+  echo "Error: cannot find ext4 filesystem on ${destination_datadisk}" >&2
   exit 1
 fi
 
 if [[ -z "${source_uuid}" || -z "${destination_uuid}" || "${source_uuid}" == "${destination_uuid}" ]]; then
-  echo "Error: Cannot tell source and destination data disks apart using filesystem UUIDs" >&2
+  echo "Error: cannot tell source and destination data disks apart using filesystem UUIDs" >&2
   exit 1
 fi
 
@@ -211,7 +211,7 @@ clean_up() {
   COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker delete --force > /dev/null 2>&1
   rm -f "${source_symlink}" "${destination_symlink}" "${clone_directory}/datadisk" "${clone_directory}/in_use_by"
   rmdir "${clone_directory}" 2> /dev/null
-  if grep -qs "bitcoin-node-worker" "${destination}/_lima/_disks/colima-bitcoin-node/in_use_by"; then
+  if grep --no-messages --quiet "bitcoin-node-worker" "${destination}/_lima/_disks/colima-bitcoin-node/in_use_by"; then
     rm -f "${destination}/_lima/_disks/colima-bitcoin-node/in_use_by"
   fi
 }
@@ -243,12 +243,12 @@ COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker stop
 
 # bitcoin-node-dataset-source is symlink to source data disk clone and bitcoin-node-dataset-destination is symlink to destination data disk (colima-bitcoin-node, name assigned by Colima)
 if ! LIMA_HOME="${destination}/_lima" limactl --log-level error edit colima-bitcoin-node-worker --tty=false --set '.additionalDisks = [{"name": "bitcoin-node-dataset-source", "format": false}, {"name": "bitcoin-node-dataset-destination", "format": false}]'; then
-  echo "Error: Cannot attach data disks to temporary worker virtual machine" >&2
+  echo "Error: cannot attach data disks to temporary worker virtual machine" >&2
   exit 1
 fi
 
 if ! LIMA_HOME="${destination}/_lima" limactl --log-level error start colima-bitcoin-node-worker; then
-  echo "Error: Cannot start temporary worker virtual machine" >&2
+  echo "Error: cannot start temporary worker virtual machine" >&2
   exit 1
 fi
 
@@ -268,7 +268,7 @@ COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker stop
 COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker delete --force
 
 if [[ "${status}" != "0" ]]; then
-  echo "Error: Cloning failed, please run clone.sh again to resume" >&2
+  echo "Error: cloning failed, please run clone.sh again to resume" >&2
   exit 1
 fi
 

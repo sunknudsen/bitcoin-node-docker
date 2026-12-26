@@ -38,7 +38,7 @@ while [[ $# -gt 0 ]]; do
         volume="${2}"
         shift
       else
-        echo "Error: --volume requires value" >&2
+        echo "Error: --volume requires a value" >&2
         exit 1
       fi
       shift
@@ -48,11 +48,11 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     -*)
-      echo "Error: Unknown option: ${1}" >&2
+      echo "Error: unknown option: ${1}" >&2
       exit 1
       ;;
     *)
-      echo "Error: Unexpected argument: ${1}" >&2
+      echo "Error: unexpected argument: ${1}" >&2
       exit 1
       ;;
   esac
@@ -63,7 +63,7 @@ colima_config_backup="${colima_config}.backup"
 colima_config_sample="${project_directory}/colima.yaml.sample"
 
 if [[ ! -f "${colima_config}" ]]; then
-  echo "Error: Cannot find ${colima_config}" >&2
+  echo "Error: cannot find ${colima_config}" >&2
   exit 1
 fi
 
@@ -79,7 +79,7 @@ memory=$(setting memory)
 # Make sure values are numbers before writing them to colima.yaml
 for value in "${cpu}" "${disk}" "${memory}"; do
   if [[ ! "${value}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-    echo "Error: Cannot read cpu, disk and memory from ${colima_config}" >&2
+    echo "Error: cannot read cpu, disk and memory from ${colima_config}" >&2
     exit 1
   fi
 done
