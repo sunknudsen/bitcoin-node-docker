@@ -148,7 +148,7 @@ firewall_config_rules=(
 
 for firewall_config_rule in "${firewall_config_rules[@]}"; do
   if ! grep --extended-regexp --quiet "^[[:space:]]+${firewall_config_rule}$" "${colima_config}"; then
-    echo "Error: Cannot find firewall rules in ${colima_config} (see colima.yaml.sample)" >&2
+    echo "Error: Cannot find firewall rules in ${colima_config} (update Colima config using utilities/update-colima-config.sh)" >&2
     exit 1
   fi
 done
@@ -156,7 +156,7 @@ done
 # Make sure bind mounts are disabled in colima.yaml (null disables bind mounts while [] mounts home directory as
 # writable) so nothing is shared with virtual machine
 if ! grep --extended-regexp --quiet "^mounts: null$" "${colima_config}"; then
-  echo "Error: Cannot find mounts: null in ${colima_config} (see colima.yaml.sample)" >&2
+  echo "Error: Cannot find mounts: null in ${colima_config} (update Colima config using utilities/update-colima-config.sh)" >&2
   exit 1
 fi
 
