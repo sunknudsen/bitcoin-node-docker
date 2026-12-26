@@ -3,10 +3,16 @@
 set -o errexit
 set -o pipefail
 
-default_volume="/Volumes/Docker"
-volume="$default_volume"
+bold=$(tput bold)
+red=$(tput setaf 1)
+normal=$(tput sgr0)
 
 project_directory=$(cd "$(dirname "${0}")" && cd ../ && pwd)
+
+colima_profile=bitcoin-node
+
+default_volume=/Volumes/Docker
+volume="${default_volume}"
 
 show_help() {
   cat << EOF
@@ -15,9 +21,10 @@ Usage: update-colima-config.sh [options]
 Update colima.yaml using colima.yaml.sample.
 
 Options:
-  -v, --volume <volume>     Volume to use for COLIMA_HOME
-                            (default: $default_volume)
-  -h, --help                Show this help message
+  --volume <volume>
+                Volume to use for COLIMA_HOME (defaults to
+                ${default_volume})
+  -h, --help    Show this help message
 
 Description:
   This script updates colima.yaml by:
@@ -33,37 +40,35 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "${1}" in
-    -v|--volume)
-      if [[ -n "${2}" && ! "${2}" =~ ^- ]]; then
-        volume="${2}"
-        shift
-      else
-        echo "Error: --volume requires a value" >&2
+    --volume)
+      if [[ -z "${2:-}" || "${2}" == -* ]]; then
+        echo "${bold}${red}Error: missing volume${normal}" >&2
         exit 1
       fi
-      shift
+      volume="${2}"
+      shift 2
       ;;
     -h|--help)
       show_help
       exit 0
       ;;
     -*)
-      echo "Error: unknown option: ${1}" >&2
+      echo "${bold}${red}Error: unknown option: ${1}${normal}" >&2
       exit 1
       ;;
     *)
-      echo "Error: unexpected argument: ${1}" >&2
+      echo "${bold}${red}Error: unexpected argument: ${1}${normal}" >&2
       exit 1
       ;;
   esac
 done
 
-colima_config="${volume}/bitcoin-node/colima.yaml"
+colima_config="${volume}/${colima_profile}/colima.yaml"
 colima_config_backup="${colima_config}.backup"
 colima_config_sample="${project_directory}/colima.yaml.sample"
 
 if [[ ! -f "${colima_config}" ]]; then
-  echo "Error: cannot find ${colima_config}" >&2
+  echo "${bold}${red}Error: cannot find ${colima_config}${normal}" >&2
   exit 1
 fi
 
@@ -79,7 +84,7 @@ memory=$(setting memory)
 # Make sure values are numbers before writing them to colima.yaml
 for value in "${cpu}" "${disk}" "${memory}"; do
   if [[ ! "${value}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-    echo "Error: cannot read cpu, disk and memory from ${colima_config}" >&2
+    echo "${bold}${red}Error: cannot read cpu, disk and memory from ${colima_config}${normal}" >&2
     exit 1
   fi
 done

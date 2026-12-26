@@ -4,13 +4,16 @@ bold=$(tput bold)
 red=$(tput setaf 1)
 normal=$(tput sgr0)
 
-default_source="/Volumes/Docker"
-source="${default_source}"
-destination=""
-force="false"
-
 project_directory=$(cd "$(dirname "${0}")" && cd ../ && pwd)
 project_name=$(basename "${project_directory}" | tr "[:upper:]" "[:lower:]")
+
+colima_profile=bitcoin-node
+colima_worker_profile=bitcoin-node-worker
+
+default_source=/Volumes/Docker
+source="${default_source}"
+destination=""
+force=false
 
 show_help() {
   cat << EOF
@@ -19,12 +22,14 @@ Usage: clone.sh [options]
 Clone dataset to destination volume.
 
 Options:
-  -s, --source <source>             Volume to use as source
-                                    (default: $default_source)
-  -d, --destination <destination>   Volume to use as destination
-  -f, --force                       Clone even if destination dataset
-                                    is ahead of source dataset
-  -h, --help                        Show this help message
+  --destination <destination>
+                Volume to use as destination
+  --force       Clone even if destination dataset is ahead of source
+                dataset
+  --source <source>
+                Volume to use as source (defaults to
+                ${default_source})
+  -h, --help    Show this help message
 
 Description:
   This script clones dataset by:
@@ -58,57 +63,53 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "${1}" in
-    -s|--source)
-      if [[ -n "${2}" && ! "${2}" =~ ^- ]]; then
-        source="${2}"
-        shift
-      else
-        echo "Error: --source requires a value" >&2
+    --destination)
+      if [[ -z "${2:-}" || "${2}" == -* ]]; then
+        echo "${bold}${red}Error: missing destination${normal}" >&2
         exit 1
       fi
+      destination="${2}"
+      shift 2
+      ;;
+    --force)
+      force=true
       shift
       ;;
-    -d|--destination)
-      if [[ -n "${2}" && ! "${2}" =~ ^- ]]; then
-        destination="${2}"
-        shift
-      else
-        echo "Error: --destination requires a value" >&2
+    --source)
+      if [[ -z "${2:-}" || "${2}" == -* ]]; then
+        echo "${bold}${red}Error: missing source${normal}" >&2
         exit 1
       fi
-      shift
-      ;;
-    -f|--force)
-      force="true"
-      shift
+      source="${2}"
+      shift 2
       ;;
     -h|--help)
       show_help
       exit 0
       ;;
     -*)
-      echo "Error: unknown option: ${1}" >&2
+      echo "${bold}${red}Error: unknown option: ${1}${normal}" >&2
       exit 1
       ;;
     *)
-      echo "Error: unexpected argument: ${1}" >&2
+      echo "${bold}${red}Error: unexpected argument: ${1}${normal}" >&2
       exit 1
       ;;
   esac
 done
 
 if [[ -z "${destination}" ]]; then
-  echo "Error: --destination requires a value" >&2
+  echo "${bold}${red}Error: --destination is required${normal}" >&2
   exit 1
 fi
 
 if [[ "${destination}" == "${source}" ]]; then
-  echo "Error: --source cannot match --destination" >&2
+  echo "${bold}${red}Error: --source cannot match --destination${normal}" >&2
   exit 1
 fi
 
 if ! command -v limactl > /dev/null; then
-  echo "Error: cannot find limactl" >&2
+  echo "${bold}${red}Error: cannot find limactl${normal}" >&2
   exit 1
 fi
 
@@ -116,52 +117,52 @@ minimum_colima_version=0.10.0
 colima_version=$(colima version 2> /dev/null | head -n 1 | grep --extended-regexp --only-matching '[0-9]+\.[0-9]+\.[0-9]+' || true)
 
 if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --version-sort | head -n 1)" != "${minimum_colima_version}" ]]; then
-  echo "Error: Colima ${minimum_colima_version} or later is required" >&2
+  echo "${bold}${red}Error: Colima ${minimum_colima_version} or later is required${normal}" >&2
   exit 1
 fi
 
 export COLIMA_HOME="${source}"
 
 if ! mount | grep "on ${COLIMA_HOME} (" | grep --quiet "apfs"; then
-  echo "Error: please connect ${COLIMA_HOME} (must be APFS volume)" >&2
+  echo "${bold}${red}Error: please connect ${COLIMA_HOME} (must be APFS volume)${normal}" >&2
   exit 1
 fi
 
 if ! mount | grep --quiet "on ${destination} ("; then
-  echo "Error: please connect ${destination}" >&2
+  echo "${bold}${red}Error: please connect ${destination}${normal}" >&2
   exit 1
 fi
 
 if colima list --json 2> /dev/null | grep --quiet '"status":"Running"'; then
-  echo "Error: please stop Bitcoin node" >&2
+  echo "${bold}${red}Error: please stop Bitcoin node${normal}" >&2
   exit 1
 fi
 
-source_datadisk="${source}/_lima/_disks/colima-bitcoin-node/datadisk"
-destination_datadisk="${destination}/_lima/_disks/colima-bitcoin-node/datadisk"
+source_datadisk="${source}/_lima/_disks/colima-${colima_profile}/datadisk"
+destination_datadisk="${destination}/_lima/_disks/colima-${colima_profile}/datadisk"
 clone_directory="${source}/bitcoin-node-dataset-source"
 source_symlink="${destination}/_lima/_disks/bitcoin-node-dataset-source"
 destination_symlink="${destination}/_lima/_disks/bitcoin-node-dataset-destination"
 
 if [[ ! -f "${source_datadisk}" ]]; then
-  echo "Error: cannot find ${source_datadisk}" >&2
+  echo "${bold}${red}Error: cannot find ${source_datadisk}${normal}" >&2
   exit 1
 fi
 
-destination_docker_host="unix://${destination}/bitcoin-node/docker.sock"
-worker_docker_host="unix://${destination}/bitcoin-node-worker/docker.sock"
+destination_docker_host="unix://${destination}/${colima_profile}/docker.sock"
+worker_docker_host="unix://${destination}/${colima_worker_profile}/docker.sock"
 
-if [[ ! -f "${destination}/bitcoin-node/colima.yaml" ]]; then
-  mkdir -p "${destination}/bitcoin-node"
-  cp "${project_directory}/colima.yaml.sample" "${destination}/bitcoin-node/colima.yaml"
+if [[ ! -f "${destination}/${colima_profile}/colima.yaml" ]]; then
+  mkdir -p "${destination}/${colima_profile}"
+  cp "${project_directory}/colima.yaml.sample" "${destination}/${colima_profile}/colima.yaml"
 fi
 
 printf "${bold}Provisioning destination virtual machine…${normal}\n"
 
-COLIMA_HOME="${destination}" colima --profile bitcoin-node start
+COLIMA_HOME="${destination}" colima --profile "${colima_profile}" start
 
 if [[ -n "$(DOCKER_HOST="${destination_docker_host}" docker ps --filter volume="${project_name}_bitcoind" --quiet)" || -n "$(DOCKER_HOST="${destination_docker_host}" docker ps --filter volume="${project_name}_electrs" --quiet)" ]]; then
-  echo "Error: please stop Bitcoin node on destination" >&2
+  echo "${bold}${red}Error: please stop Bitcoin node on destination${normal}" >&2
   exit 1
 fi
 
@@ -172,10 +173,10 @@ for name in bitcoind electrs; do
     "${project_name}_${name}" > /dev/null
 done
 
-COLIMA_HOME="${destination}" colima --profile bitcoin-node stop
+COLIMA_HOME="${destination}" colima --profile "${colima_profile}" stop
 
 if [[ ! -f "${destination_datadisk}" ]]; then
-  echo "Error: cannot find ${destination_datadisk}" >&2
+  echo "${bold}${red}Error: cannot find ${destination_datadisk}${normal}" >&2
   exit 1
 fi
 
@@ -192,27 +193,27 @@ datadisk_uuid() {
 }
 
 if ! source_uuid=$(datadisk_uuid "${source_datadisk}"); then
-  echo "Error: cannot find ext4 filesystem on ${source_datadisk}" >&2
+  echo "${bold}${red}Error: cannot find ext4 filesystem on ${source_datadisk}${normal}" >&2
   exit 1
 fi
 
 if ! destination_uuid=$(datadisk_uuid "${destination_datadisk}"); then
-  echo "Error: cannot find ext4 filesystem on ${destination_datadisk}" >&2
+  echo "${bold}${red}Error: cannot find ext4 filesystem on ${destination_datadisk}${normal}" >&2
   exit 1
 fi
 
 if [[ -z "${source_uuid}" || -z "${destination_uuid}" || "${source_uuid}" == "${destination_uuid}" ]]; then
-  echo "Error: cannot tell source and destination data disks apart using filesystem UUIDs" >&2
+  echo "${bold}${red}Error: cannot tell source and destination data disks apart using filesystem UUIDs${normal}" >&2
   exit 1
 fi
 
 clean_up() {
-  COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker stop > /dev/null 2>&1
-  COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker delete --force > /dev/null 2>&1
+  COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" stop > /dev/null 2>&1
+  COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" delete --force > /dev/null 2>&1
   rm -f "${source_symlink}" "${destination_symlink}" "${clone_directory}/datadisk" "${clone_directory}/in_use_by"
   rmdir "${clone_directory}" 2> /dev/null
-  if grep --no-messages --quiet "bitcoin-node-worker" "${destination}/_lima/_disks/colima-bitcoin-node/in_use_by"; then
-    rm -f "${destination}/_lima/_disks/colima-bitcoin-node/in_use_by"
+  if grep --no-messages --quiet "${colima_worker_profile}" "${destination}/_lima/_disks/colima-${colima_profile}/in_use_by"; then
+    rm -f "${destination}/_lima/_disks/colima-${colima_profile}/in_use_by"
   fi
 }
 
@@ -228,27 +229,27 @@ cp -c "${source_datadisk}" "${clone_directory}/datadisk"
 
 ln -s "${clone_directory}" "${source_symlink}"
 
-ln -s "${destination}/_lima/_disks/colima-bitcoin-node" "${destination_symlink}"
+ln -s "${destination}/_lima/_disks/colima-${colima_profile}" "${destination_symlink}"
 
 printf "${bold}Starting temporary worker virtual machine…${normal}\n"
 
-COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker start \
+COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" start \
   --cpu 2 \
   --disk 10 \
   --memory 2 \
   --mount none \
   --vm-type vz
 
-COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker stop
+COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" stop
 
 # bitcoin-node-dataset-source is symlink to source data disk clone and bitcoin-node-dataset-destination is symlink to destination data disk (colima-bitcoin-node, name assigned by Colima)
-if ! LIMA_HOME="${destination}/_lima" limactl --log-level error edit colima-bitcoin-node-worker --tty=false --set '.additionalDisks = [{"name": "bitcoin-node-dataset-source", "format": false}, {"name": "bitcoin-node-dataset-destination", "format": false}]'; then
-  echo "Error: cannot attach data disks to temporary worker virtual machine" >&2
+if ! LIMA_HOME="${destination}/_lima" limactl --log-level error edit "colima-${colima_worker_profile}" --tty=false --set '.additionalDisks = [{"name": "bitcoin-node-dataset-source", "format": false}, {"name": "bitcoin-node-dataset-destination", "format": false}]'; then
+  echo "${bold}${red}Error: cannot attach data disks to temporary worker virtual machine${normal}" >&2
   exit 1
 fi
 
-if ! LIMA_HOME="${destination}/_lima" limactl --log-level error start colima-bitcoin-node-worker; then
-  echo "Error: cannot start temporary worker virtual machine" >&2
+if ! LIMA_HOME="${destination}/_lima" limactl --log-level error start "colima-${colima_worker_profile}"; then
+  echo "${bold}${red}Error: cannot start temporary worker virtual machine${normal}" >&2
   exit 1
 fi
 
@@ -263,12 +264,12 @@ status=$?
 
 printf "${bold}Deleting temporary worker virtual machine…${normal}\n"
 
-COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker stop
+COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" stop
 
-COLIMA_HOME="${destination}" colima --profile bitcoin-node-worker delete --force
+COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" delete --force
 
 if [[ "${status}" != "0" ]]; then
-  echo "Error: cloning failed, please run clone.sh again to resume" >&2
+  echo "${bold}${red}Error: cloning failed, please run clone.sh again to resume${normal}" >&2
   exit 1
 fi
 

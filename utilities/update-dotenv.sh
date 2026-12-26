@@ -1,16 +1,17 @@
 #!/bin/bash
 
 bold=$(tput bold)
+red=$(tput setaf 1)
 normal=$(tput sgr0)
 
-if [[ "${1}" == "-h" || "${1}" == "--help" ]]; then
+show_help() {
   cat << EOF
 Usage: update-dotenv.sh [options]
 
 Update .env with latest version of Bitcoin Core, Electrs and Tor.
 
 Options:
-  -h, --help     Show this help message
+  -h, --help    Show this help message
 
 Description:
   This script fetches latest version of:
@@ -21,11 +22,27 @@ Description:
   It asks for user confirmation before updating .env when updates are
   available.
 EOF
-  exit 0
-fi
+}
+
+while [[ $# -gt 0 ]]; do
+  case "${1}" in
+    -h|--help)
+      show_help
+      exit 0
+      ;;
+    -*)
+      echo "${bold}${red}Error: unknown option: ${1}${normal}" >&2
+      exit 1
+      ;;
+    *)
+      echo "${bold}${red}Error: unexpected argument: ${1}${normal}" >&2
+      exit 1
+      ;;
+  esac
+done
 
 github_version() {
-  curl -fsSL "https://api.github.com/repos/${1}/releases/latest" \
+  curl --fail --location --proto '=https' --show-error --silent "https://api.github.com/repos/${1}/releases/latest" \
     | grep '"tag_name":' | sed -E 's/.*"tag_name": *"v?([^"]+)".*/\1/'
 }
 
@@ -44,15 +61,15 @@ update_version() {
   fi
   printf "${bold}Update ${1} to %s (y or n)?${normal} " "${2}"
   read -r answer
-  if [ "${answer}" = "y" ]; then
+  if [[ "${answer}" == "y" ]]; then
     sed -i '' "s/^${1}=.*/${1}=${2}/" .env
   fi
 }
 
 bitcoin_core_version=$(github_version bitcoin/bitcoin)
 electrs_version=$(github_version romanz/electrs)
-tor_version=$(curl -fsSL https://deb.torproject.org/torproject.org/dists/bookworm/main/binary-arm64/Packages \
-  | awk '/^Package: tor$/ {getline; if ($1=="Version:"){sub(/-.*/,"",$2); print $2; exit}}')
+tor_version=$(curl --fail --location --proto '=https' --show-error --silent https://deb.torproject.org/torproject.org/dists/bookworm/main/binary-arm64/Packages \
+  | awk '/^Package: tor$/ { getline; if ($1 == "Version:") { sub(/-.*/, "", $2); print $2; exit } }')
 
 bitcoin_core_annotation=$(annotation BITCOIN_CORE_VERSION "${bitcoin_core_version}")
 electrs_annotation=$(annotation ELECTRS_VERSION "${electrs_version}")

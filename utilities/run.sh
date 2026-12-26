@@ -3,14 +3,20 @@
 set -o errexit
 set -o pipefail
 
-default_volume="/Volumes/Docker"
-default_profile="bitcoin-core-over-tor"
-volume="$default_volume"
-profile="$default_profile"
+bold=$(tput bold)
+red=$(tput setaf 1)
+normal=$(tput sgr0)
 
 project_directory=$(cd "$(dirname "${0}")" && cd ../ && pwd)
 
 version=$(cat "${project_directory}/VERSION")
+
+colima_profile=bitcoin-node
+
+default_profile=bitcoin-core-over-tor
+default_volume=/Volumes/Docker
+profile="${default_profile}"
+volume="${default_volume}"
 
 show_help() {
   cat << EOF
@@ -19,12 +25,14 @@ Usage: run.sh [options]
 Run Bitcoin node using Colima and Docker Compose.
 
 Options:
-  -p, --profile <profile>   Docker Compose profile to use
-                            (default: $default_profile)
-  -v, --volume <volume>     Volume to use for COLIMA_HOME
-                            (default: $default_volume)
-  -h, --help                Show this help message
-      --version             Show version
+  --profile <profile>
+                Docker Compose profile to use (defaults to
+                ${default_profile})
+  --volume <volume>
+                Volume to use for COLIMA_HOME (defaults to
+                ${default_volume})
+  -h, --help    Show this help message
+  --version     Show version
 
 Description:
   This script starts a Bitcoin node by:
@@ -49,25 +57,21 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "${1}" in
-    -p|--profile)
-      if [[ -n "${2}" && ! "${2}" =~ ^- ]]; then
-        profile="${2}"
-        shift
-      else
-        echo "Error: --profile requires a value" >&2
+    --profile)
+      if [[ -z "${2:-}" || "${2}" == -* ]]; then
+        echo "${bold}${red}Error: missing profile${normal}" >&2
         exit 1
       fi
-      shift
+      profile="${2}"
+      shift 2
       ;;
-    -v|--volume)
-      if [[ -n "${2}" && ! "${2}" =~ ^- ]]; then
-        volume="${2}"
-        shift
-      else
-        echo "Error: --volume requires a value" >&2
+    --volume)
+      if [[ -z "${2:-}" || "${2}" == -* ]]; then
+        echo "${bold}${red}Error: missing volume${normal}" >&2
         exit 1
       fi
-      shift
+      volume="${2}"
+      shift 2
       ;;
     -h|--help)
       show_help
@@ -78,21 +82,21 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     -*)
-      echo "Error: unknown option: ${1}" >&2
+      echo "${bold}${red}Error: unknown option: ${1}${normal}" >&2
       exit 1
       ;;
     *)
-      echo "Error: unexpected argument: ${1}" >&2
+      echo "${bold}${red}Error: unexpected argument: ${1}${normal}" >&2
       exit 1
       ;;
   esac
 done
 
 export COLIMA_HOME="${volume}"
-export DOCKER_HOST="unix://${COLIMA_HOME}/bitcoin-node/docker.sock"
+export DOCKER_HOST="unix://${COLIMA_HOME}/${colima_profile}/docker.sock"
 
 if ! grep --quiet "on ${COLIMA_HOME}" <<< "$(mount)"; then
-  echo "Error: please connect ${COLIMA_HOME}" >&2
+  echo "${bold}${red}Error: please connect ${COLIMA_HOME}${normal}" >&2
   exit 1
 fi
 
@@ -100,22 +104,22 @@ minimum_colima_version=0.10.0
 colima_version=$(colima version 2> /dev/null | head -n 1 | grep --extended-regexp --only-matching '[0-9]+\.[0-9]+\.[0-9]+' || true)
 
 if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --version-sort | head -n 1)" != "${minimum_colima_version}" ]]; then
-  echo "Error: Colima ${minimum_colima_version} or later is required" >&2
+  echo "${bold}${red}Error: Colima ${minimum_colima_version} or later is required${normal}" >&2
   exit 1
 fi
 
-colima_config="${COLIMA_HOME}/bitcoin-node/colima.yaml"
+colima_config="${COLIMA_HOME}/${colima_profile}/colima.yaml"
 firewall_chain=BITCOIN_NODE
 firewall_build_chain=BITCOIN_NODE_BUILD
 firewall_counter="counter packets [0-9]+ bytes [0-9]+"
 firewall_ranges="10\.0\.0\.0/8, 100\.64\.0\.0/10, 169\.254\.0\.0/16, 172\.16\.0\.0/12, 192\.168\.0\.0/16"
 
 if [[ ! -f "${colima_config}" ]]; then
-  echo "Error: cannot find ${colima_config} (see colima.yaml.sample)" >&2
+  echo "${bold}${red}Error: cannot find ${colima_config} (see colima.yaml.sample)${normal}" >&2
   exit 1
 fi
 
-colima --profile bitcoin-node stop || true
+colima --profile "${colima_profile}" stop || true
 
 # firewall_destination matches rule in colima.yaml and firewall_enforced_destination matches rule as listed by nft
 if [[ "${profile}" == *"mullvad"* ]]; then
@@ -127,7 +131,7 @@ elif [[ "${profile}" == *"tor"* ]]; then
   firewall_destination="ip daddr 172\.18\.0\.2 tcp dport \{9050,9051\}"
   firewall_enforced_destination="ip daddr 172\.18\.0\.2 tcp dport (\{ 9050, 9051 \}|9050-9051)"
 else
-  echo "Error: cannot provision firewall rules for ${profile} profile" >&2
+  echo "${bold}${red}Error: cannot provision firewall rules for ${profile} profile${normal}" >&2
   exit 1
 fi
 
@@ -151,7 +155,7 @@ firewall_config_rules=(
 
 for firewall_config_rule in "${firewall_config_rules[@]}"; do
   if ! grep --extended-regexp --quiet "^[[:space:]]+${firewall_config_rule}$" "${colima_config}"; then
-    echo "Error: cannot find firewall rules in ${colima_config} (update Colima config using utilities/update-colima-config.sh)" >&2
+    echo "${bold}${red}Error: cannot find firewall rules in ${colima_config} (update Colima config using utilities/update-colima-config.sh)${normal}" >&2
     exit 1
   fi
 done
@@ -159,7 +163,7 @@ done
 # Make sure bind mounts are disabled in colima.yaml (null disables bind mounts while [] mounts home directory as
 # writable) so nothing is shared with virtual machine
 if ! grep --extended-regexp --quiet "^mounts: null$" "${colima_config}"; then
-  echo "Error: cannot find mounts: null in ${colima_config} (update Colima config using utilities/update-colima-config.sh)" >&2
+  echo "${bold}${red}Error: cannot find mounts: null in ${colima_config} (update Colima config using utilities/update-colima-config.sh)${normal}" >&2
   exit 1
 fi
 
@@ -170,9 +174,9 @@ chain_rules() {
 
 firewall_enforced() {
   local bridge ipv4 ipv4_build_chain ipv4_chain ipv4_docker_user ipv6 ipv6_chain ipv6_docker_user
-  bridge=$(colima --profile bitcoin-node ssh -- sysctl --values net.bridge.bridge-nf-call-iptables net.bridge.bridge-nf-call-ip6tables 2> /dev/null | tr -d "\r" || true)
-  ipv4=$(colima --profile bitcoin-node ssh -- sudo nft list table ip filter 2> /dev/null || true)
-  ipv6=$(colima --profile bitcoin-node ssh -- sudo nft list table ip6 filter 2> /dev/null || true)
+  bridge=$(colima --profile "${colima_profile}" ssh -- sysctl --values net.bridge.bridge-nf-call-iptables net.bridge.bridge-nf-call-ip6tables 2> /dev/null | tr -d "\r" || true)
+  ipv4=$(colima --profile "${colima_profile}" ssh -- sudo nft list table ip filter 2> /dev/null || true)
+  ipv6=$(colima --profile "${colima_profile}" ssh -- sudo nft list table ip6 filter 2> /dev/null || true)
   ipv4_build_chain=$(chain_rules "${firewall_build_chain}" <<< "${ipv4}")
   ipv4_chain=$(chain_rules "${firewall_chain}" <<< "${ipv4}")
   ipv4_docker_user=$(chain_rules DOCKER-USER <<< "${ipv4}")
@@ -195,17 +199,17 @@ eject_volume=false
 
 cleanup() {
   trap '' INT TERM
-  colima --profile bitcoin-node stop
+  colima --profile "${colima_profile}" stop
   if [[ "${eject_volume}" == true ]]; then
     diskutil eject "${COLIMA_HOME}"
   fi
 }
 trap cleanup EXIT
 
-colima --profile bitcoin-node start
+colima --profile "${colima_profile}" start
 
 if ! firewall_enforced; then
-  echo "Error: firewall rules are not enforced by virtual machine" >&2
+  echo "${bold}${red}Error: firewall rules are not enforced by virtual machine${normal}" >&2
   exit 1
 fi
 
@@ -222,7 +226,7 @@ docker compose \
 # traffic between containers that firewall rules do not accept, should firewall rules be missing)
 private_network=$(docker network ls --filter label=com.docker.compose.network=private --format '{{.Name}}' 2> /dev/null || true)
 if [[ "$(docker network inspect "${private_network:-missing}" --format '{{index .Options "com.docker.network.bridge.enable_icc"}}' 2> /dev/null || true)" != false ]]; then
-  echo "Error: inter-container communication is not disabled by Docker on private network (see upgrade section of README)" >&2
+  echo "${bold}${red}Error: inter-container communication is not disabled by Docker on private network (see upgrade section of README)${normal}" >&2
   exit 1
 fi
 
@@ -233,7 +237,7 @@ check_container_address() {
   local address
   address=$(docker inspect "${1}" --format "{{with index .NetworkSettings.Networks \"${private_network}\"}}{{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}" 2> /dev/null || true)
   if [[ "${address}" != "${2}" ]]; then
-    echo "Error: ${1} container is not configured to use ${2} (see upgrade section of README)" >&2
+    echo "${bold}${red}Error: ${1} container is not configured to use ${2} (see upgrade section of README)${normal}" >&2
     exit 1
   fi
 }
