@@ -63,6 +63,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+volume="${volume%/}"
+
+# Make sure volume is mounted at that exact path (when path is taken, for example by folder Colima created while
+# volume was ejected, macOS mounts volume at path that ends with number)
+if ! grep --fixed-strings --quiet "on ${volume} (" <<< "$(mount)"; then
+  echo "${bold}${red}Error: please connect ${volume}${normal}" >&2
+  exit 1
+fi
+
 colima_config="${volume}/${colima_profile}/colima.yaml"
 colima_config_backup="${colima_config}.backup"
 colima_config_sample="${project_directory}/colima.yaml.sample"

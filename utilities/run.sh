@@ -92,10 +92,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-export COLIMA_HOME="${volume}"
+export COLIMA_HOME="${volume%/}"
 export DOCKER_HOST="unix://${COLIMA_HOME}/${colima_profile}/docker.sock"
 
-if ! grep --quiet "on ${COLIMA_HOME}" <<< "$(mount)"; then
+# Make sure volume is mounted at that exact path (when path is taken, for example by folder Colima created while
+# volume was ejected, macOS mounts volume at path that ends with number)
+if ! grep --fixed-strings --quiet "on ${COLIMA_HOME} (" <<< "$(mount)"; then
   echo "${bold}${red}Error: please connect ${COLIMA_HOME}${normal}" >&2
   exit 1
 fi
