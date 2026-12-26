@@ -234,8 +234,6 @@ $ utilities/update-colima-config.sh --volume /Volumes/Docker
 
 > Heads-up: package manager is locked while security updates are being installed, so command that precedes `colima update` waits until they are installed (which may take a few minutes).
 
-> Heads-up: `docker compose down` removes containers and networks so they are created using current settings on next run (volumes are kept), which is required when upgrading from version older than v2.3.0 (replace `bitcoin-core-over-tor` with profile used to run Bitcoin node).
-
 ```console
 $ export COLIMA_HOME=/Volumes/Docker
 
@@ -244,17 +242,31 @@ $ colima --profile bitcoin-node start
 $ colima --profile bitcoin-node ssh -- sh -c "while systemctl is-active --quiet security-upgrades; do sleep 5; done"
 
 $ colima --profile bitcoin-node update
-
-$ DOCKER_HOST=unix://${COLIMA_HOME}/bitcoin-node/docker.sock docker compose --profile bitcoin-core-over-tor down
-
-$ colima --profile bitcoin-node stop
 ```
 
-### Step 7: run Bitcoin node
+### Step 7: rebuild images
 
 > Heads-up: replace `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
 
-> Heads-up: running Bitcoin node will automatically trigger upgrade.
+> Heads-up: `utilities/run.sh` refuses to run images built using another version of repo, so images are rebuilt after every upgrade (containers are created again using rebuilt images on next run, Docker volumes are kept).
+
+> Heads-up: Electrs is built from source, which takes a while unless Docker build cache holds previous build.
+
+```console
+$ export DOCKER_HOST=unix://${COLIMA_HOME}/bitcoin-node/docker.sock
+
+$ docker compose --profile bitcoin-core-over-tor build
+```
+
+### Step 8: stop Colima
+
+```console
+$ colima --profile bitcoin-node stop
+```
+
+### Step 9: run Bitcoin node
+
+> Heads-up: replace `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
 
 ```console
 $ wakeful utilities/run.sh \

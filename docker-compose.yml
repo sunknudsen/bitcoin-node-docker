@@ -2,6 +2,8 @@
 services:
   tor:
     build:
+      additional_contexts:
+        - repo=.
       args:
         - TOR_VERSION=${TOR_VERSION}
       context: ./services/tor
@@ -34,6 +36,8 @@ services:
       tor
   bitcoin-core:
     build:
+      additional_contexts:
+        - repo=.
       args:
         - BITCOIN_CORE_VERSION=${BITCOIN_CORE_VERSION}
       context: ./services/bitcoin-core
@@ -177,6 +181,8 @@ services:
         -txindex=1
   electrs:
     build:
+      additional_contexts:
+        - repo=.
       args:
         - ELECTRS_VERSION=${ELECTRS_VERSION}
       context: ./services/electrs

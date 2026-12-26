@@ -44,8 +44,9 @@ Description:
   4. Making sure firewall rules are enforced by virtual machine
   5. Making sure inter-container communication is disabled by Docker
      on private network and containers use fixed addresses
-  6. Running Docker Compose using specified profile
-  7. Stopping Colima and ejecting volume when done
+  6. Making sure images were built using same version as repo
+  7. Running Docker Compose using specified profile
+  8. Stopping Colima and ejecting volume when done
 
   Docker Compose profiles:
   - bitcoin-core-over-mullvad: Bitcoin Core over Mullvad VPN
@@ -228,7 +229,7 @@ docker compose \
 # traffic between containers that firewall rules do not accept, should firewall rules be missing)
 private_network=$(docker network ls --filter label=com.docker.compose.network=private --format '{{.Name}}' 2> /dev/null || true)
 if [[ "$(docker network inspect "${private_network:-missing}" --format '{{index .Options "com.docker.network.bridge.enable_icc"}}' 2> /dev/null || true)" != false ]]; then
-  echo "${bold}${red}Error: inter-container communication is not disabled by Docker on private network (see upgrade section of README)${normal}" >&2
+  echo "${bold}${red}Error: inter-container communication is not disabled by Docker on private network (remove containers and networks using docker compose down)${normal}" >&2
   exit 1
 fi
 
@@ -239,7 +240,18 @@ check_container_address() {
   local address
   address=$(docker inspect "${1}" --format "{{with index .NetworkSettings.Networks \"${private_network}\"}}{{with .IPAMConfig}}{{.IPv4Address}}{{end}}{{end}}" 2> /dev/null || true)
   if [[ "${address}" != "${2}" ]]; then
-    echo "${bold}${red}Error: ${1} container is not configured to use ${2} (see upgrade section of README)${normal}" >&2
+    echo "${bold}${red}Error: ${1} container is not configured to use ${2} (remove containers and networks using docker compose down)${normal}" >&2
+    exit 1
+  fi
+}
+
+# Make sure image of given container was built using same version as repo (so changes made to images are not
+# silently missing), version is read from container that was created but not started
+check_container_version() {
+  local container_version
+  container_version=$(docker cp "${1}:/usr/share/bitcoin-node-docker/VERSION" - 2> /dev/null | tar --extract --file - --to-stdout 2> /dev/null || true)
+  if [[ "${container_version}" != "${version}" ]]; then
+    echo "${bold}${red}Error: image of ${1} container (version ${container_version:-unknown}) does not match repo version (${version}) (see upgrade section of README)${normal}" >&2
     exit 1
   fi
 }
@@ -247,9 +259,12 @@ check_container_address() {
 # Bitcoin Core container is named after profile (see docker-compose.yml)
 if [[ "${profile}" == *"tor"* ]]; then
   check_container_address tor 172.18.0.2
+  check_container_version tor
 fi
 check_container_address "${profile}" 172.18.0.3
+check_container_version "${profile}"
 check_container_address electrs 172.18.0.4
+check_container_version electrs
 
 # Wait for Compose to stop services before cleaning up (SIGINT stops services gracefully and subsequent SIGTERM kills them)
 trap : INT TERM

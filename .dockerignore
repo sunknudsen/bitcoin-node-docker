@@ -1,0 +1,3 @@
+# Repo is only used as additional build context so images can copy VERSION (see docker-compose.yml)
+*
+!VERSION

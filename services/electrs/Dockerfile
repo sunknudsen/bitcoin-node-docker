@@ -13,3 +13,5 @@ RUN addgroup electrs \
   && adduser --disabled-password --gecos "" --ingroup electrs electrs
 RUN mkdir -p /var/lib/electrs \
   && chown electrs:electrs /var/lib/electrs
+# Copy version from repo (see additional_contexts in docker-compose.yml) last so changing it does not rebuild previous steps (compared to repo version by utilities/run.sh to detect stale image)
+COPY --chmod=644 --from=repo VERSION /usr/share/bitcoin-node-docker/VERSION
