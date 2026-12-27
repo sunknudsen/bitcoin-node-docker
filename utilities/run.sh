@@ -126,13 +126,13 @@ colima --profile "${colima_profile}" stop || true
 
 # firewall_destination matches rule in colima.yaml and firewall_enforced_destination matches rule as listed by nft
 if [[ "${profile}" == *"mullvad"* ]]; then
-  sed -i '' 's/ip daddr 172\.18\.0\.2 tcp dport {9050,9051}/ip daddr 10.64.0.1 tcp dport 1080/' "${colima_config}"
+  sed -i '' 's/ip daddr 172\.18\.0\.2 tcp dport 9050/ip daddr 10.64.0.1 tcp dport 1080/' "${colima_config}"
   firewall_destination="ip daddr 10\.64\.0\.1 tcp dport 1080"
   firewall_enforced_destination="ip daddr 10\.64\.0\.1 tcp dport 1080"
 elif [[ "${profile}" == *"tor"* ]]; then
-  sed -i '' 's/ip daddr 10\.64\.0\.1 tcp dport 1080/ip daddr 172.18.0.2 tcp dport {9050,9051}/' "${colima_config}"
-  firewall_destination="ip daddr 172\.18\.0\.2 tcp dport \{9050,9051\}"
-  firewall_enforced_destination="ip daddr 172\.18\.0\.2 tcp dport (\{ 9050, 9051 \}|9050-9051)"
+  sed -i '' 's/ip daddr 10\.64\.0\.1 tcp dport 1080/ip daddr 172.18.0.2 tcp dport 9050/' "${colima_config}"
+  firewall_destination="ip daddr 172\.18\.0\.2 tcp dport 9050"
+  firewall_enforced_destination="ip daddr 172\.18\.0\.2 tcp dport 9050"
 else
   echo "${bold}${red}Error: cannot provision firewall rules for ${profile} profile${normal}" >&2
   exit 1
@@ -145,7 +145,7 @@ firewall_config_rules=(
   "sysctl --write net\.bridge\.bridge-nf-call-iptables=1"
   "sysctl --write net\.bridge\.bridge-nf-call-ip6tables=1"
   "nft insert rule ip filter DOCKER-USER ip saddr 172\.18\.0\.0/24 jump ${firewall_chain}"
-  "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.2 ip daddr 172\.18\.0\.3 tcp dport 8333 counter accept"
+  "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.2 ip daddr 172\.18\.0\.3 tcp dport 8334 counter accept"
   "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.3 ${firewall_destination} counter accept"
   "nft add rule ip filter ${firewall_chain} ip saddr 172\.18\.0\.4 ip daddr 172\.18\.0\.3 tcp dport \{8332,8333\} counter accept"
   "nft add rule ip filter ${firewall_chain} counter drop"
@@ -187,7 +187,7 @@ firewall_enforced() {
   ipv6_docker_user=$(chain_rules DOCKER-USER <<< "${ipv6}")
   [[ "${bridge}" == $'1\n1' ]] &&
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.0/24 jump ${firewall_chain}$" <<< "${ipv4_docker_user}" &&
-    grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.2 ip daddr 172\.18\.0\.3 tcp dport 8333 ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
+    grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.2 ip daddr 172\.18\.0\.3 tcp dport 8334 ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.3 ${firewall_enforced_destination} ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*ip saddr 172\.18\.0\.4 ip daddr 172\.18\.0\.3 tcp dport (\{ 8332, 8333 \}|8332-8333) ${firewall_counter} accept$" <<< "${ipv4_chain}" &&
     grep --extended-regexp --quiet "^[[:space:]]*${firewall_counter} drop$" <<< "${ipv4_chain}" &&

@@ -212,8 +212,8 @@ provision:
       nft add chain ip filter BITCOIN_NODE
       nft insert rule ip filter DOCKER-USER ip saddr 172.18.0.0/24 jump BITCOIN_NODE
       nft add rule ip filter BITCOIN_NODE ct state related,established counter accept
-      nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.2 ip daddr 172.18.0.3 tcp dport 8333 counter accept
-      nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.3 ip daddr 172.18.0.2 tcp dport {9050,9051} counter accept
+      nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.2 ip daddr 172.18.0.3 tcp dport 8334 counter accept
+      nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.3 ip daddr 172.18.0.2 tcp dport 9050 counter accept
       nft add rule ip filter BITCOIN_NODE ip saddr 172.18.0.4 ip daddr 172.18.0.3 tcp dport {8332,8333} counter accept
       nft add rule ip filter BITCOIN_NODE counter drop
       nft insert rule ip filter DOCKER-USER ip saddr 172.19.0.0/24 ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } counter drop

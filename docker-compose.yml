@@ -14,7 +14,7 @@ services:
       interval: 1s
       retries: 30
       start_period: 30s
-      test: [CMD, ls, /var/lib/tor-cookie/control_auth_cookie]
+      test: [CMD, ls, /var/lib/tor-hostname/hostname]
     image: bitcoin-node-docker/tor:${TOR_VERSION}
     logging:
       driver: none
@@ -24,7 +24,7 @@ services:
       - no-new-privileges:true
     volumes:
       - tor:/var/lib/tor
-      - tor-cookie:/var/lib/tor-cookie
+      - tor-hostname:/var/lib/tor-hostname
     networks:
       default: {}
       private:
@@ -33,7 +33,13 @@ services:
       - bitcoin-core-over-tor
       - bitcoin-core-over-tor-outbound-only
     command: >
-      tor
+      sh -c '
+        rm --force /var/lib/tor-hostname/hostname
+        until cp /var/lib/tor/onion-service/hostname /var/lib/tor-hostname/hostname.tmp 2> /dev/null; do
+          sleep 1
+        done && mv /var/lib/tor-hostname/hostname.tmp /var/lib/tor-hostname/hostname &
+        exec tor
+      '
   bitcoin-core:
     build:
       additional_contexts:
@@ -70,7 +76,7 @@ services:
         -disablewallet=1
         -discover=0
         -listen=1
-        -listenonion=1
+        -listenonion=0
         -maxuploadtarget=${BITCOIND_MAX_UPLOAD_TARGET}
         -natpmp=0
         -nodebuglogfile
@@ -83,7 +89,6 @@ services:
         -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
         -rpcwhitelist=__cookie__:estimatesmartfee,getblock,getblockchaininfo,getmempoolentry,getmempoolinfo,getnetworkinfo,getpeerinfo,getrawmempool,getrawtransaction,sendrawtransaction,submitpackage
         -server=1
-        -torcontrol=172.18.0.2:9051
         -txindex=1
   bitcoin-core-over-mullvad:
     container_name: bitcoin-core-over-mullvad
@@ -125,35 +130,44 @@ services:
       service: bitcoin-core
     image: bitcoin-node-docker/bitcoin-core-over-tor:${BITCOIN_CORE_VERSION}
     volumes:
-      - tor-cookie:/var/lib/tor-cookie:ro
+      - tor-hostname:/var/lib/tor-hostname:ro
     profiles:
       - bitcoin-core-over-tor
     # See https://github.com/bitcoin/bitcoin/blob/29.x/share/examples/bitcoin.conf
+    # See https://github.com/bitcoin/bitcoin/blob/29.x/doc/tor.md
     command: >
-      bitcoind
-        -assumevalid=0
-        -bind=172.18.0.3:8333
-        -datacarriersize=83
-        -datadir=/var/lib/bitcoind
-        -dbcache=${BITCOIND_DB_CACHE}
-        -disablewallet=1
-        -discover=0
-        -listen=1
-        -listenonion=1
-        -maxuploadtarget=${BITCOIND_MAX_UPLOAD_TARGET}
-        -natpmp=0
-        -nodebuglogfile
-        -onion=172.18.0.2:9050
-        -onlynet=onion
-        -persistmempool=${BITCOIND_PERSIST_MEMPOOL}
-        -prune=0
-        -rpcallowip=172.18.0.0/24
-        -rpcbind=172.18.0.3:8332
-        -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
-        -rpcwhitelist=__cookie__:estimatesmartfee,getblock,getblockchaininfo,getmempoolentry,getmempoolinfo,getnetworkinfo,getpeerinfo,getrawmempool,getrawtransaction,sendrawtransaction,submitpackage
-        -server=1
-        -torcontrol=172.18.0.2:9051
-        -txindex=1
+      sh -c '
+        address=$$(head --lines 1 /var/lib/tor-hostname/hostname)
+        if ! echo "$$address" | grep --extended-regexp --line-regexp --quiet "[a-z2-7]{56}\.onion"; then
+          echo "Error: invalid onion service address" >&2
+          exit 1
+        fi
+        exec bitcoind \
+          -assumevalid=0 \
+          -bind=172.18.0.3:8333 \
+          -bind=172.18.0.3:8334=onion \
+          -datacarriersize=83 \
+          -datadir=/var/lib/bitcoind \
+          -dbcache=${BITCOIND_DB_CACHE} \
+          -disablewallet=1 \
+          -discover=0 \
+          -externalip="$$address" \
+          -listen=1 \
+          -listenonion=0 \
+          -maxuploadtarget=${BITCOIND_MAX_UPLOAD_TARGET} \
+          -natpmp=0 \
+          -nodebuglogfile \
+          -onion=172.18.0.2:9050 \
+          -onlynet=onion \
+          -persistmempool=${BITCOIND_PERSIST_MEMPOOL} \
+          -prune=0 \
+          -rpcallowip=172.18.0.0/24 \
+          -rpcbind=172.18.0.3:8332 \
+          -rpccookiefile=/var/lib/bitcoind-cookie/.cookie \
+          -rpcwhitelist=__cookie__:estimatesmartfee,getblock,getblockchaininfo,getmempoolentry,getmempoolinfo,getnetworkinfo,getpeerinfo,getrawmempool,getrawtransaction,sendrawtransaction,submitpackage \
+          -server=1 \
+          -txindex=1
+      '
   bitcoin-core-over-tor-outbound-only:
     container_name: bitcoin-core-over-tor-outbound-only
     depends_on:
@@ -248,4 +262,4 @@ volumes:
   bitcoind-cookie:
   electrs:
   tor:
-  tor-cookie:
+  tor-hostname:

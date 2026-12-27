@@ -13,8 +13,8 @@ RUN apt-get update && \
     rm --force --recursive /var/lib/apt/lists/*
 RUN addgroup --gid 1001 --system tor && \
     adduser --home /home/tor --ingroup tor --uid 1001 --system tor
-RUN mkdir --parents /var/lib/tor-cookie && \
-    chown tor:tor /var/lib/tor /var/lib/tor-cookie
+RUN mkdir --parents /var/lib/tor-hostname && \
+    chown tor:tor /var/lib/tor /var/lib/tor-hostname
 # See https://2019.www.torproject.org/docs/tor-manual.html.en
 COPY --chmod=644 torrc /etc/tor/torrc
 # Copy version from repo (see additional_contexts in docker-compose.yml) last so changing it does not rebuild previous steps (compared to repo version by utilities/run.sh to detect stale image)
