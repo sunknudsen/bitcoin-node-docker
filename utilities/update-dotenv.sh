@@ -86,7 +86,7 @@ update_version() {
 # makes curl fail)
 bitcoin_core_version=$(github_version bitcoin/bitcoin || true)
 electrs_version=$(github_version romanz/electrs || true)
-tor_version=$(curl --fail --location --proto '=https' --show-error --silent https://deb.torproject.org/torproject.org/dists/bookworm/main/binary-arm64/Packages \
+tor_version=$(curl --fail --location --proto '=https' --show-error --silent https://deb.torproject.org/torproject.org/dists/trixie/main/binary-arm64/Packages \
   | awk '/^Package: tor$/ { getline; if ($1 == "Version:") { sub(/-.*/, "", $2); print $2; exit } }' || true)
 
 bitcoin_core_annotation=$(annotation BITCOIN_CORE_VERSION "${bitcoin_core_version}")

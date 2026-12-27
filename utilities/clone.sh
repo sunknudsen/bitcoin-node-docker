@@ -272,7 +272,7 @@ printf "${bold}Installing rsync…${normal}\n"
 
 # rsync is installed in image beforehand so container that has access to data disks runs offline
 if ! DOCKER_HOST="${worker_docker_host}" docker build --quiet --tag "${clone_image}" - > /dev/null << EOF
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes rsync
 EOF
 then
