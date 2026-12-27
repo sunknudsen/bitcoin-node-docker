@@ -19,7 +19,7 @@ services:
     logging:
       driver: none
     read_only: true
-    restart: unless-stopped
+    restart: "no"
     security_opt:
       - no-new-privileges:true
     volumes:
@@ -53,7 +53,7 @@ services:
     logging:
       driver: none
     read_only: true
-    restart: unless-stopped
+    restart: "no"
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 10m
@@ -216,7 +216,7 @@ services:
     logging:
       driver: none
     read_only: true
-    restart: unless-stopped
+    restart: "no"
     security_opt:
       - no-new-privileges:true
     volumes:
