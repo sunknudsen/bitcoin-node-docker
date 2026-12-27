@@ -14,7 +14,7 @@ services:
       interval: 1s
       retries: 30
       start_period: 30s
-      test: [CMD, ls, /var/lib/tor/control_auth_cookie]
+      test: [CMD, ls, /var/lib/tor-cookie/control_auth_cookie]
     image: bitcoin-node-docker/tor:${TOR_VERSION}
     logging:
       driver: none
@@ -24,6 +24,7 @@ services:
       - no-new-privileges:true
     volumes:
       - tor:/var/lib/tor
+      - tor-cookie:/var/lib/tor-cookie
     networks:
       default: {}
       private:
@@ -52,7 +53,7 @@ services:
     stop_grace_period: 10m
     volumes:
       - bitcoind:/var/lib/bitcoind
-      - tor:/var/lib/tor:ro
+      - bitcoind-cookie:/var/lib/bitcoind-cookie
     networks:
       private:
         ipv4_address: 172.18.0.3
@@ -79,6 +80,7 @@ services:
         -prune=0
         -rpcallowip=172.18.0.0/24
         -rpcbind=172.18.0.3:8332
+        -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
         -server=1
         -torcontrol=172.18.0.2:9051
         -txindex=1
@@ -109,6 +111,7 @@ services:
         -prune=0
         -rpcallowip=172.18.0.0/24
         -rpcbind=172.18.0.3:8332
+        -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
         -server=1
         -txindex=1
   bitcoin-core-over-tor:
@@ -119,6 +122,8 @@ services:
     extends:
       service: bitcoin-core
     image: bitcoin-node-docker/bitcoin-core-over-tor:${BITCOIN_CORE_VERSION}
+    volumes:
+      - tor-cookie:/var/lib/tor-cookie:ro
     profiles:
       - bitcoin-core-over-tor
     # See https://github.com/bitcoin/bitcoin/blob/29.x/share/examples/bitcoin.conf
@@ -142,6 +147,7 @@ services:
         -prune=0
         -rpcallowip=172.18.0.0/24
         -rpcbind=172.18.0.3:8332
+        -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
         -server=1
         -torcontrol=172.18.0.2:9051
         -txindex=1
@@ -175,6 +181,7 @@ services:
         -prune=0
         -rpcallowip=172.18.0.0/24
         -rpcbind=172.18.0.3:8332
+        -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
         -server=1
         -txindex=1
   electrs:
@@ -195,7 +202,7 @@ services:
     security_opt:
       - no-new-privileges:true
     volumes:
-      - bitcoind:/var/lib/bitcoind:ro
+      - bitcoind-cookie:/var/lib/bitcoind-cookie:ro
       - electrs:/var/lib/electrs
     networks:
       private:
@@ -204,12 +211,12 @@ services:
       - 127.0.0.1:50001:50001
     command: >
       sh -c '
-        while [ ! -f /var/lib/bitcoind/.cookie ]; do
+        while [ ! -f /var/lib/bitcoind-cookie/.cookie ]; do
           echo "Waiting for .cookie file…"
           sleep 2
         done
         exec electrs \
-          --cookie-file /var/lib/bitcoind/.cookie \
+          --cookie-file /var/lib/bitcoind-cookie/.cookie \
           --electrum-rpc-addr 172.18.0.4:50001 \
           --daemon-rpc-addr 172.18.0.3:8332 \
           --daemon-p2p-addr 172.18.0.3:8333 \
@@ -225,7 +232,6 @@ networks:
         - gateway: 172.19.0.1
           subnet: 172.19.0.0/24
   private:
-    # Failsafe: Docker drops traffic between containers unless accepted by firewall rules (see colima.yaml.sample)
     driver_opts:
       com.docker.network.bridge.enable_icc: "false"
     ipam:
@@ -235,5 +241,7 @@ networks:
 
 volumes:
   bitcoind:
+  bitcoind-cookie:
   electrs:
   tor:
+  tor-cookie:

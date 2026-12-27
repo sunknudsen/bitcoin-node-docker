@@ -1,4 +1,5 @@
 CookieAuthentication 1
+CookieAuthFile /var/lib/tor-cookie/control_auth_cookie
 ControlPort 172.18.0.2:9051
 DataDirectory /var/lib/tor
 SocksPolicy accept 172.18.0.3, reject *
