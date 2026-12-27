@@ -81,6 +81,7 @@ services:
         -rpcallowip=172.18.0.0/24
         -rpcbind=172.18.0.3:8332
         -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
+        -rpcwhitelist=__cookie__:estimatesmartfee,getblock,getblockchaininfo,getmempoolentry,getmempoolinfo,getnetworkinfo,getpeerinfo,getrawmempool,getrawtransaction,sendrawtransaction,submitpackage
         -server=1
         -torcontrol=172.18.0.2:9051
         -txindex=1
@@ -112,6 +113,7 @@ services:
         -rpcallowip=172.18.0.0/24
         -rpcbind=172.18.0.3:8332
         -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
+        -rpcwhitelist=__cookie__:estimatesmartfee,getblock,getblockchaininfo,getmempoolentry,getmempoolinfo,getnetworkinfo,getpeerinfo,getrawmempool,getrawtransaction,sendrawtransaction,submitpackage
         -server=1
         -txindex=1
   bitcoin-core-over-tor:
@@ -148,6 +150,7 @@ services:
         -rpcallowip=172.18.0.0/24
         -rpcbind=172.18.0.3:8332
         -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
+        -rpcwhitelist=__cookie__:estimatesmartfee,getblock,getblockchaininfo,getmempoolentry,getmempoolinfo,getnetworkinfo,getpeerinfo,getrawmempool,getrawtransaction,sendrawtransaction,submitpackage
         -server=1
         -torcontrol=172.18.0.2:9051
         -txindex=1
@@ -182,6 +185,7 @@ services:
         -rpcallowip=172.18.0.0/24
         -rpcbind=172.18.0.3:8332
         -rpccookiefile=/var/lib/bitcoind-cookie/.cookie
+        -rpcwhitelist=__cookie__:estimatesmartfee,getblock,getblockchaininfo,getmempoolentry,getmempoolinfo,getnetworkinfo,getpeerinfo,getrawmempool,getrawtransaction,sendrawtransaction,submitpackage
         -server=1
         -txindex=1
   electrs:
