@@ -10,6 +10,8 @@ project_name=$(basename "${project_directory}" | tr "[:upper:]" "[:lower:]")
 colima_profile=bitcoin-node
 colima_worker_profile=bitcoin-node-worker
 
+clone_image=bitcoin-node-docker/clone
+
 default_source=/Volumes/Docker
 source="${default_source}"
 destination=""
@@ -42,12 +44,14 @@ Description:
      bitcoin-node-worker) and attaching source data disk clone and
      destination data disk as virtio block devices (fastest disk I/O
      path)
-  6. Making sure destination dataset is not ahead of source dataset
+  6. Installing rsync in image, so container that has access to data
+     disks runs offline
+  7. Making sure destination dataset is not ahead of source dataset
      (protects against reversing --source and --destination)
-  7. Copying blocks, chainstate and indexes from bitcoind volume and
+  8. Copying blocks, chainstate and indexes from bitcoind volume and
      everything from electrs volume using rsync (interrupted cloning
      can be resumed by running clone.sh again)
-  8. Deleting temporary worker virtual machine and source data disk
+  9. Deleting temporary worker virtual machine and source data disk
      clone
 
   Node-specific files such as anchors.dat, banlist.json,
@@ -253,11 +257,21 @@ if ! LIMA_HOME="${destination}/_lima" limactl --log-level error start "colima-${
   exit 1
 fi
 
-DOCKER_HOST="${worker_docker_host}" docker image pull debian:bookworm-slim > /dev/null
+printf "${bold}Installing rsync…${normal}\n"
 
-DOCKER_HOST="${worker_docker_host}" docker run --env TERM --interactive --privileged --rm \
+# rsync is installed in image beforehand so container that has access to data disks runs offline
+if ! DOCKER_HOST="${worker_docker_host}" docker build --quiet --tag "${clone_image}" - > /dev/null << EOF
+FROM debian:bookworm-slim
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes rsync
+EOF
+then
+  echo "${bold}${red}Error: cannot install rsync${normal}" >&2
+  exit 1
+fi
+
+DOCKER_HOST="${worker_docker_host}" docker run --env TERM --interactive --network none --privileged --rm \
   --volume /dev:/dev \
-  debian:bookworm-slim \
+  "${clone_image}" \
   bash -s "${project_name}" "${force}" "${source_uuid}" "${destination_uuid}" < "${project_directory}/utilities/clone-guest.sh"
 
 status=$?

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Runs inside privileged container on temporary worker virtual machine (see clone.sh)
+# Runs inside privileged container that runs offline on temporary worker virtual machine (see clone.sh)
 
 bold=$(tput bold)
 red=$(tput setaf 1)
@@ -13,12 +13,6 @@ project_name="${1}"
 force="${2}"
 source_uuid="${3}"
 destination_uuid="${4}"
-
-printf "${bold}Installing rsync…${normal}\n"
-
-apt-get update > /dev/null
-
-DEBCONF_NOWARNINGS=yes DEBIAN_FRONTEND=noninteractive apt-get install --yes rsync > /dev/null
 
 source_device=""
 destination_device=""
