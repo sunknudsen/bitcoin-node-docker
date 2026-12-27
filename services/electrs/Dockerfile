@@ -6,8 +6,9 @@ RUN apt-get update && \
     git clone https://github.com/romanz/electrs.git && \
     cd electrs && \
     echo "${ELECTRS_SIGNING_KEY}" > /tmp/allowed_signers && \
-    git -c gpg.ssh.allowedSignersFile=/tmp/allowed_signers verify-tag v${ELECTRS_VERSION} && \
-    git checkout v${ELECTRS_VERSION} && \
+    git -c gpg.ssh.allowedSignersFile=/tmp/allowed_signers verify-tag refs/tags/v${ELECTRS_VERSION} && \
+    test "$(git cat-file tag refs/tags/v${ELECTRS_VERSION} | sed --quiet 's/^tag //p' | head --lines 1)" = "v${ELECTRS_VERSION}" && \
+    git checkout --detach refs/tags/v${ELECTRS_VERSION} && \
     cargo build --locked --no-default-features --release
 
 FROM debian:trixie-slim
