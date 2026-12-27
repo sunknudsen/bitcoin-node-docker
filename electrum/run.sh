@@ -15,12 +15,14 @@ Options:
 
 Description:
   This script starts Electrum without data persistence by:
-  1. Creating 100MB RAM disk
-  2. Partitioning RAM disk using APFS file system
-  3. Starting Electrum using --oneserver to only connect to local
+  1. Making sure /Volumes/tmp is not taken
+  2. Creating 100MB RAM disk
+  3. Partitioning RAM disk using APFS file system
+  4. Making sure RAM disk is mounted at /Volumes/tmp
+  5. Starting Electrum using --oneserver to only connect to local
      Bitcoin node
-  4. Storing wallet on RAM disk (/Volumes/tmp/holding)
-  5. Ejecting RAM disk when Electrum exits or script is interrupted
+  6. Storing wallet on RAM disk (/Volumes/tmp/holding)
+  7. Ejecting RAM disk when Electrum exits or script is interrupted
 EOF
 }
 
@@ -41,6 +43,16 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+ram_disk_name=tmp
+ram_disk_path="/Volumes/${ram_disk_name}"
+
+# Make sure path RAM disk is mounted at is not taken (macOS would otherwise mount RAM disk at path that ends with
+# number and wallet would be stored at taken path, which may persist)
+if [[ -e "${ram_disk_path}" ]]; then
+  echo "${bold}${red}Error: ${ram_disk_path} already exists${normal}" >&2
+  exit 1
+fi
+
 disk=$(hdiutil attach -nomount ram://204800 | awk '{ print $1 }')
 
 if [[ -z "${disk}" ]]; then
@@ -52,9 +64,15 @@ fi
 trap 'diskutil eject "${disk}"' EXIT
 trap 'exit 1' HUP INT TERM
 
-diskutil partitionDisk "${disk}" 1 GPT APFS tmp R
+diskutil partitionDisk "${disk}" 1 GPT APFS "${ram_disk_name}" R
+
+# Make sure RAM disk is mounted at that exact path before storing wallet on it
+if ! grep --fixed-strings --quiet "on ${ram_disk_path} (" <<< "$(mount)"; then
+  echo "${bold}${red}Error: RAM disk is not mounted at ${ram_disk_path}${normal}" >&2
+  exit 1
+fi
 
 /Applications/Electrum.app/Contents/MacOS/run_electrum \
   --oneserver \
   --server 127.0.0.1:50001:t \
-  --wallet /Volumes/tmp/holding
+  --wallet "${ram_disk_path}/holding"
