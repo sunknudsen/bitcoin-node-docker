@@ -31,7 +31,6 @@ services:
     profiles:
       - bitcoin-core-over-tor
       - bitcoin-core-over-tor-outbound-only
-    user: tor
     command: >
       tor
   bitcoin-core:
@@ -59,7 +58,6 @@ services:
         ipv4_address: 172.18.0.3
     profiles:
       - base
-    user: bitcoin
     # See https://github.com/bitcoin/bitcoin/blob/29.x/share/examples/bitcoin.conf
     command: >
       bitcoind
@@ -204,7 +202,6 @@ services:
         ipv4_address: 172.18.0.4
     ports:
       - 127.0.0.1:50001:50001
-    user: electrs
     command: >
       sh -c '
         while [ ! -f /var/lib/bitcoind/.cookie ]; do

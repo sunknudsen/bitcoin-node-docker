@@ -15,9 +15,10 @@ FROM debian:bookworm-slim
 ARG BITCOIN_CORE_VERSION
 COPY --from=build bitcoin-${BITCOIN_CORE_VERSION}/bin/bitcoin-cli /usr/local/bin/bitcoin-cli
 COPY --from=build bitcoin-${BITCOIN_CORE_VERSION}/bin/bitcoind /usr/local/bin/bitcoind
-RUN addgroup bitcoin \
-  && adduser --disabled-password --gecos "" --ingroup bitcoin bitcoin
+RUN addgroup --gid 1001 --system bitcoin \
+  && adduser --home /home/bitcoin --ingroup bitcoin --uid 1001 --system bitcoin
 RUN mkdir -p /var/lib/bitcoind \
   && chown bitcoin:bitcoin /var/lib/bitcoind
 # Copy version from repo (see additional_contexts in docker-compose.yml) last so changing it does not rebuild previous steps (compared to repo version by utilities/run.sh to detect stale image)
 COPY --chmod=644 --from=repo VERSION /usr/share/bitcoin-node-docker/VERSION
+USER bitcoin

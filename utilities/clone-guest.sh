@@ -91,9 +91,11 @@ rsync --archive --delete --info=progress2 \
   "${source_volumes}/${project_name}_electrs/_data/" \
   "${destination_volumes}/${project_name}_electrs/_data"
 
-chown 1000:1000 \
-  "${destination_volumes}/${project_name}_bitcoind/_data" \
-  "${destination_volumes}/${project_name}_electrs/_data"
+# Docker volumes of destination are created by Docker (owned by root), so owner of source is applied to them
+# (dataset is cloned as is, including owner of files)
+for name in bitcoind electrs; do
+  chown --reference="${source_volumes}/${project_name}_${name}/_data" "${destination_volumes}/${project_name}_${name}/_data"
+done
 
 umount /mnt/source /mnt/destination
 
