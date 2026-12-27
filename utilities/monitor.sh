@@ -1,5 +1,8 @@
 #!/bin/bash
 
+set -o errexit
+set -o pipefail
+
 bold=$(tput bold)
 red=$(tput setaf 1)
 green=$(tput setaf 2)
@@ -51,7 +54,7 @@ EOF
 }
 
 mem_status() {
-  pressure_level=$(sysctl -n kern.memorystatus_vm_pressure_level 2> /dev/null)
+  pressure_level=$(sysctl -n kern.memorystatus_vm_pressure_level 2> /dev/null || true)
   case "${pressure_level}" in
     1) printf "${bold}${green}Normal${normal}" ;;
     2) printf "${bold}${yellow}Warning${normal}" ;;
@@ -61,7 +64,7 @@ mem_status() {
 }
 
 thermal_status() {
-  pressure_level=$(sudo powermetrics -i 500 -n 1 -s thermal 2> /dev/null | awk -F ': *' '/Current pressure level/ { print $2; exit }')
+  pressure_level=$(sudo powermetrics -i 500 -n 1 -s thermal 2> /dev/null | awk -F ': *' '/Current pressure level/ { print $2; exit }' || true)
   case "${pressure_level}" in
     Nominal) printf "${bold}${green}Nominal${normal}" ;;
     Moderate) printf "${bold}${yellow}Moderate${normal}" ;;
@@ -73,7 +76,7 @@ thermal_status() {
 }
 
 disk_usage() {
-  local df_output=$(df "${volume}" 2> /dev/null | awk 'NR == 2 { print $2, $3, $4 }')
+  local df_output=$(df "${volume}" 2> /dev/null | awk 'NR == 2 { print $2, $3, $4 }' || true)
   read -r total_blocks used_blocks available_blocks <<< "${df_output}"
 
   if [[ -z "${total_blocks}" ]]; then

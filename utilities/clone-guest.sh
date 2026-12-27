@@ -61,6 +61,13 @@ fi
 source_height=$(find "${source_volumes}/${project_name}_bitcoind/_data/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
 destination_height=$(find "${destination_volumes}/${project_name}_bitcoind/_data/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
 
+# Datasets cannot be compared when destination has blocks while blocks of source cannot be found, so cloning is
+# refused (new destination has no blocks, in which case there is nothing to protect)
+if [[ "${force}" != "true" && -z "${source_height}" && -n "${destination_height}" ]]; then
+  echo "${bold}${red}Error: cannot find blocks of source dataset while destination dataset has blocks (are --source and --destination reversed? use --force to override)${normal}" >&2
+  exit 1
+fi
+
 if [[ "${force}" != "true" && -n "${source_height}" && -n "${destination_height}" ]] && (( 10#${destination_height} > 10#${source_height} )); then
   echo "${bold}${red}Error: destination dataset is ahead of source dataset (are --source and --destination reversed? use --force to override)${normal}" >&2
   exit 1

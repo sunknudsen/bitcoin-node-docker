@@ -1,5 +1,8 @@
 #!/bin/bash
 
+set -o errexit
+set -o pipefail
+
 bold=$(tput bold)
 red=$(tput setaf 1)
 normal=$(tput sgr0)
@@ -127,17 +130,19 @@ fi
 
 export COLIMA_HOME="${source}"
 
-if ! mount | grep "on ${COLIMA_HOME} (" | grep --quiet "apfs"; then
+source_mount=$(grep --fixed-strings "on ${COLIMA_HOME} (" <<< "$(mount)" || true)
+
+if ! grep --quiet "apfs" <<< "${source_mount}"; then
   echo "${bold}${red}Error: please connect ${COLIMA_HOME} (must be APFS volume)${normal}" >&2
   exit 1
 fi
 
-if ! mount | grep --quiet "on ${destination} ("; then
+if ! grep --fixed-strings --quiet "on ${destination} (" <<< "$(mount)"; then
   echo "${bold}${red}Error: please connect ${destination}${normal}" >&2
   exit 1
 fi
 
-if colima list --json 2> /dev/null | grep --quiet '"status":"Running"'; then
+if grep --quiet '"status":"Running"' <<< "$(colima list --json 2> /dev/null)"; then
   echo "${bold}${red}Error: please stop Bitcoin node${normal}" >&2
   exit 1
 fi
@@ -163,6 +168,9 @@ fi
 
 printf "${bold}Provisioning destination virtual machine…${normal}\n"
 
+# Stop destination virtual machine when provisioning fails or is interrupted
+trap 'COLIMA_HOME="${destination}" colima --profile "${colima_profile}" stop' EXIT
+
 COLIMA_HOME="${destination}" colima --profile "${colima_profile}" start
 
 if [[ -n "$(DOCKER_HOST="${destination_docker_host}" docker ps --filter volume="${project_name}_bitcoind" --quiet)" || -n "$(DOCKER_HOST="${destination_docker_host}" docker ps --filter volume="${project_name}_electrs" --quiet)" ]]; then
@@ -178,6 +186,8 @@ for name in bitcoind electrs; do
 done
 
 COLIMA_HOME="${destination}" colima --profile "${colima_profile}" stop
+
+trap - EXIT
 
 if [[ ! -f "${destination_datadisk}" ]]; then
   echo "${bold}${red}Error: cannot find ${destination_datadisk}${normal}" >&2
@@ -211,11 +221,12 @@ if [[ -z "${source_uuid}" || -z "${destination_uuid}" || "${source_uuid}" == "${
   exit 1
 fi
 
+# Temporary worker virtual machine and clone directory may not exist (clean_up also runs before they are created)
 clean_up() {
-  COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" stop > /dev/null 2>&1
-  COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" delete --force > /dev/null 2>&1
+  COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" stop > /dev/null 2>&1 || true
+  COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" delete --force > /dev/null 2>&1 || true
   rm -f "${source_symlink}" "${destination_symlink}" "${clone_directory}/datadisk" "${clone_directory}/in_use_by"
-  rmdir "${clone_directory}" 2> /dev/null
+  rmdir "${clone_directory}" 2> /dev/null || true
   if grep --no-messages --quiet "${colima_worker_profile}" "${destination}/_lima/_disks/colima-${colima_profile}/in_use_by"; then
     rm -f "${destination}/_lima/_disks/colima-${colima_profile}/in_use_by"
   fi
@@ -269,12 +280,13 @@ then
   exit 1
 fi
 
+# Temporary worker virtual machine is deleted whether cloning succeeds or not, so status is kept for later
+status=0
+
 DOCKER_HOST="${worker_docker_host}" docker run --env TERM --interactive --network none --privileged --rm \
   --volume /dev:/dev \
   "${clone_image}" \
-  bash -s "${project_name}" "${force}" "${source_uuid}" "${destination_uuid}" < "${project_directory}/utilities/clone-guest.sh"
-
-status=$?
+  bash -s "${project_name}" "${force}" "${source_uuid}" "${destination_uuid}" < "${project_directory}/utilities/clone-guest.sh" || status=$?
 
 printf "${bold}Deleting temporary worker virtual machine…${normal}\n"
 

@@ -1,5 +1,8 @@
 #!/bin/bash
 
+set -o errexit
+set -o pipefail
+
 bold=$(tput bold)
 red=$(tput setaf 1)
 normal=$(tput sgr0)
@@ -53,7 +56,7 @@ if [[ -e "${ram_disk_path}" ]]; then
   exit 1
 fi
 
-disk=$(hdiutil attach -nomount ram://204800 | awk '{ print $1 }')
+disk=$(hdiutil attach -nomount ram://204800 | awk '{ print $1 }' || true)
 
 if [[ -z "${disk}" ]]; then
   echo "${bold}${red}Error: cannot create RAM disk${normal}" >&2

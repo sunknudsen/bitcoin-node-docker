@@ -1,5 +1,8 @@
 #!/bin/bash
 
+set -o errexit
+set -o pipefail
+
 bold=$(tput bold)
 red=$(tput setaf 1)
 normal=$(tput sgr0)
@@ -56,7 +59,7 @@ if [[ ! -f "${env_file}" ]]; then
 fi
 
 annotation() {
-  current=$(grep "^${1}=" "${env_file}" | cut -d "=" -f 2)
+  current=$(grep "^${1}=" "${env_file}" | cut -d "=" -f 2 || true)
   if [[ -z "${2}" ]]; then
     printf " (could not fetch)"
   elif [[ "${2}" == "${current}" ]]; then
@@ -69,7 +72,7 @@ update_version() {
     return 0
   fi
   printf "${bold}Update ${1} to %s (y or n)?${normal} " "${2}"
-  read -r answer
+  read -r answer || answer=""
   if [[ "${answer}" == "y" ]]; then
     # .env may be symlink, which sed cannot edit in place, so updated content is written through it
     if ! updated=$(sed "s/^${1}=.*/${1}=${2}/" "${env_file}") || ! printf "%s\n" "${updated}" > "${env_file}"; then
@@ -79,10 +82,12 @@ update_version() {
   fi
 }
 
-bitcoin_core_version=$(github_version bitcoin/bitcoin)
-electrs_version=$(github_version romanz/electrs)
+# Versions that cannot be fetched are left empty and shown as such (awk stops reading once version is found, which
+# makes curl fail)
+bitcoin_core_version=$(github_version bitcoin/bitcoin || true)
+electrs_version=$(github_version romanz/electrs || true)
 tor_version=$(curl --fail --location --proto '=https' --show-error --silent https://deb.torproject.org/torproject.org/dists/bookworm/main/binary-arm64/Packages \
-  | awk '/^Package: tor$/ { getline; if ($1 == "Version:") { sub(/-.*/, "", $2); print $2; exit } }')
+  | awk '/^Package: tor$/ { getline; if ($1 == "Version:") { sub(/-.*/, "", $2); print $2; exit } }' || true)
 
 bitcoin_core_annotation=$(annotation BITCOIN_CORE_VERSION "${bitcoin_core_version}")
 electrs_annotation=$(annotation ELECTRS_VERSION "${electrs_version}")
