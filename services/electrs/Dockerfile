@@ -1,9 +1,12 @@
 FROM rust:slim-bookworm AS build
 ARG ELECTRS_VERSION
+ARG ELECTRS_SIGNING_KEY="git@romanzey.de ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAZVq/3fgkildjN/MqEnhrP5550sDpFzGxMwevr5q/9w"
 RUN apt-get update \
-  && apt-get install --yes build-essential git libclang-dev \
+  && apt-get install --yes build-essential git libclang-dev openssh-client \
   && git clone https://github.com/romanz/electrs.git \
   && cd electrs \
+  && echo "${ELECTRS_SIGNING_KEY}" > /tmp/allowed_signers \
+  && git -c gpg.ssh.allowedSignersFile=/tmp/allowed_signers verify-tag v${ELECTRS_VERSION} \
   && git checkout v${ELECTRS_VERSION} \
   && cargo build --locked --no-default-features --release
 
