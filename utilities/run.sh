@@ -41,7 +41,8 @@ Description:
      (aborts if rules are missing from colima.yaml or if bind mounts
      are not disabled in colima.yaml)
   3. Starting Colima using bitcoin-node profile
-  4. Making sure firewall rules are enforced by virtual machine
+  4. Making sure firewall rules are enforced by virtual machine and
+     nothing is shared with it
   5. Making sure inter-container communication is disabled by Docker
      on private network and containers use fixed addresses
   6. Making sure images were built using same version as repo
@@ -213,6 +214,14 @@ colima --profile "${colima_profile}" start
 
 if ! firewall_enforced; then
   echo "${bold}${red}Error: firewall rules are not enforced by virtual machine${normal}" >&2
+  exit 1
+fi
+
+# Make sure nothing is shared with virtual machine (failsafe should bind mounts not be disabled by mounts: null),
+# checked is printed last so check fails when virtual machine cannot be reached
+shared=$(colima --profile "${colima_profile}" ssh -- sh -c "findmnt --noheadings --types 9p,fuse.sshfs,virtiofs; echo checked" 2> /dev/null | tr -d "\r" || true)
+if [[ "${shared}" != checked ]]; then
+  echo "${bold}${red}Error: bind mounts are not disabled in virtual machine${normal}" >&2
   exit 1
 fi
 
