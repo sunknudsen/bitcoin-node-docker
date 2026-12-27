@@ -1,8 +1,10 @@
 FROM debian:bookworm-slim
 ARG TOR_VERSION
+ARG TOR_SIGNING_KEY=A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89
 RUN apt-get update \
   && apt-get install --yes curl gnupg \
-  && curl -fsSL https://deb.torproject.org/torproject.org/A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89.asc | gpg --dearmor > /usr/share/keyrings/tor.gpg \
+  && curl -fsSL https://deb.torproject.org/torproject.org/${TOR_SIGNING_KEY}.asc | gpg --dearmor > /usr/share/keyrings/tor.gpg \
+  && test "$(gpg --show-keys --with-colons /usr/share/keyrings/tor.gpg | awk -F: '$1 == "pub" { primary = 1; next } primary && $1 == "fpr" { print $10; primary = 0 }')" = "${TOR_SIGNING_KEY}" \
   && echo "deb [arch=arm64 signed-by=/usr/share/keyrings/tor.gpg] https://deb.torproject.org/torproject.org bookworm main" > /etc/apt/sources.list.d/tor.list \
   && echo "deb-src [arch=arm64 signed-by=/usr/share/keyrings/tor.gpg] https://deb.torproject.org/torproject.org bookworm main" >> /etc/apt/sources.list.d/tor.list \
   && apt update \
