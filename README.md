@@ -196,6 +196,8 @@ $ electrum/run.sh
 
 ## Upgrade
 
+> Heads-up: when release breaks existing setups, follow steps found in its folder of [upgrades](upgrades) instead (they say when to complete steps below).
+
 ### Step 1: stop Bitcoin node using <kbd>Ctrl+C</kbd> (if running)
 
 ### Step 2: upgrade dependencies
@@ -260,7 +262,9 @@ Images are rebuilt after every upgrade (containers are created again using rebui
 
 Electrs is built from source, which takes a while unless Docker build cache holds previous build.
 
-> Heads-up: replace `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
+> Heads-up: run commands in terminal used for previous step (which sets `COLIMA_HOME`) and replace `bitcoin-core-over-tor` with desired profile.
+
+> Heads-up: each profile has its own Bitcoin Core image, so run last command once per profile used.
 
 > Heads-up: `utilities/run.sh` refuses to run images built using another version of repo.
 
@@ -274,16 +278,6 @@ $ docker compose --profile bitcoin-core-over-tor build
 
 ```console
 $ colima --profile bitcoin-node stop
-```
-
-### Step 9: run Bitcoin node
-
-> Heads-up: replace `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
-
-```console
-$ wakeful utilities/run.sh \
-  --profile bitcoin-core-over-tor \
-  --volume /Volumes/Docker
 ```
 
 ## Extras
