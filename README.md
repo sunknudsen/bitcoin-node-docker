@@ -8,6 +8,8 @@ This [Docker Compose](https://docs.docker.com/compose/) template is used to run 
 
 An [Electrs](https://github.com/romanz/electrs) server is the only exposed service to which [Electrum](https://electrum.org/) can connect on macOS via `127.0.0.1:50001`.
 
+See [security model](docs/security-model.md) for boundaries, safeguards and known residual risks.
+
 If you wish to support project, please star [repo](https://github.com/sunknudsen/bitcoin-node-docker) and consider a [donation](https://sunknudsen.com/donate).
 
 ## Required hardware
@@ -145,6 +147,8 @@ Using Tor outbound-only profile is recommended when running node on the go over 
 **Using Tor profile is recommended after initial block download has completed.**
 
 **Use <kbd>Ctrl+C</kbd> to stop node and eject volume.**
+
+> Heads-up: containers can read and write clipboard of host using terminal emulator, in iTerm2 (Settings → General → Selection), uncheck “Applications in terminal may access clipboard” and set “Allow sending of clipboard contents?” to “Never” (see [security model](docs/security-model.md)).
 
 ### Run Bitcoin Core and route traffic over Mullvad
 
