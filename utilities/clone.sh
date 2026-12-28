@@ -249,6 +249,7 @@ ln -s "${destination}/_lima/_disks/colima-${colima_profile}" "${destination_syml
 printf "${bold}Starting temporary worker virtual machine…${normal}\n"
 
 COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" start \
+  --activate=false \
   --cpu 2 \
   --disk 10 \
   --memory 2 \
