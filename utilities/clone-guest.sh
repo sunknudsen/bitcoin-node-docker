@@ -40,20 +40,17 @@ mount "${source_device}" /mnt/source
 
 mount "${destination_device}" /mnt/destination
 
-dataset_volumes() {
-  volume_directory=$(find "${1}" -maxdepth 6 -type d -path "*/volumes/${project_name}_bitcoind" -print -quit)
-  if [[ -z "${volume_directory}" ]]; then
-    return 1
-  fi
-  dirname "${volume_directory}"
-}
+# Docker volumes are looked up at exact path (Colima stores /var/lib/docker in docker directory of data disk)
+# instead of being searched for, so directory created by container in its volume cannot be mistaken for them
+source_volumes=/mnt/source/docker/volumes
+destination_volumes=/mnt/destination/docker/volumes
 
-if ! source_volumes=$(dataset_volumes /mnt/source); then
+if [[ ! -d "${source_volumes}/${project_name}_bitcoind" ]]; then
   echo "${bold}${red}Error: cannot find source Docker volumes (make sure source virtual machine was stopped gracefully)${normal}" >&2
   exit 1
 fi
 
-if ! destination_volumes=$(dataset_volumes /mnt/destination); then
+if [[ ! -d "${destination_volumes}/${project_name}_bitcoind" ]]; then
   echo "${bold}${red}Error: cannot find destination Docker volumes (make sure destination virtual machine was stopped gracefully)${normal}" >&2
   exit 1
 fi
