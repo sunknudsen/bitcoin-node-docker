@@ -96,6 +96,8 @@ $ colima --profile bitcoin-node start \
 $ colima --profile bitcoin-node ssh -- sh -c "while systemctl is-active --quiet security-upgrades; do sleep 5; done"
 
 $ colima --profile bitcoin-node update
+
+$ colima --profile bitcoin-node stop
 ```
 
 ### Step 7: configure .env
