@@ -4,18 +4,18 @@
 
 This [Docker Compose](https://docs.docker.com/compose/) template is used to run a Bitcoin node on Apple silicon Mac running macOS storing blockchain dataset on external APFS (Encrypted) volume.
 
-One can route [Bitcoin Core](https://bitcoincore.org/) traffic over [Mullvad](https://mullvad.net/en) or [Tor](https://www.torproject.org/) for additional privacy (Docker containers are isolated from macOS host, run as read-only and, except `tor`, do not have direct Internet access).
+[Bitcoin Core](https://bitcoincore.org/) traffic is routed over [Mullvad](https://mullvad.net/en) or [Tor](https://www.torproject.org/) (direct connections are blocked), and Docker containers are isolated from macOS host, run as read-only and, except `tor`, do not have direct Internet access.
 
 An [Electrs](https://github.com/romanz/electrs) server is the only exposed service to which [Electrum](https://electrum.org/) can connect on macOS via `127.0.0.1:50001`.
 
-If you wish to support this project, please star [repo](https://github.com/sunknudsen/bitcoin-node-docker) and consider a [donation](https://sunknudsen.com/donate).
+If you wish to support project, please star [repo](https://github.com/sunknudsen/bitcoin-node-docker) and consider a [donation](https://sunknudsen.com/donate).
 
 ## Required hardware
 
 - Apple silicon Mac running macOS
 - External APFS (Encrypted) volume (faster is better, aluminum NVMe enclosure recommended)
 
-If you don’t have a spare enclosure and 2TB NVMe disk, here are two great options:
+If you don’t have a spare enclosure and 2TB NVMe disk, here are two options:
 
 **Budget option:** [sharge Disk Plus](https://sharge.com/products/disk-plus) + [2TB WD_BLACK SN7100 M.2 2280 NVMe](https://shop.sandisk.com/en-us/products/ssd/internal-ssd/wd-black-sn7100-nvme-internal-ssd?sku=WDS200T4X0E-00CJA0)
 
@@ -57,7 +57,7 @@ $ brew analytics off
 
 ### Step 4: install dependencies
 
-> Heads-up: [wakeful](https://github.com/sunknudsen/wakeful) is used to prevent automatic sleep, stop Docker Compose services and eject external volume before computer sleeps (see [caveats](#sleep-during-initial-block-download)).
+[wakeful](https://github.com/sunknudsen/wakeful) is used to prevent automatic sleep, stop Docker Compose services and eject external volume before computer sleeps (see [caveats](#sleep-during-initial-block-download)).
 
 ```console
 $ brew install colima docker docker-buildx docker-compose sunknudsen/tap/wakeful
@@ -73,13 +73,13 @@ $ cp config.json.sample $HOME/.docker/config.json
 
 ### Step 6: configure [Colima](https://github.com/abiosoft/colima)
 
+`colima.yaml.sample` provisions firewall rules and installs security updates of virtual machine (including kernel) in background when virtual machine starts and daily while it is running (upgraded kernel is used on next start).
+
+Colima virtual machine image ships with Docker and containerd that may be months old and are not covered by security updates, so they are updated using `colima update` (see [upgrade](#upgrade)).
+
+Package manager is locked while security updates are being installed, so command that precedes `colima update` waits until they are installed (which may take a few minutes).
+
 > Heads-up: replace `Docker` with external volume name and adjust `cpu` and `memory` if hardware can handle heavier workloads (defaults are optimized for Apple silicon MacBook Air computers with 8GB of memory and passive cooling).
-
-> Heads-up: `colima.yaml.sample` provisions firewall rules and installs security updates of virtual machine (including kernel) in background whenever virtual machine is running (upgraded kernel is used on next start).
-
-> Heads-up: Colima virtual machine image ships with Docker and containerd that may be months old and are not covered by security updates, so they are updated using `colima update` (see [upgrade](#upgrade)).
-
-> Heads-up: package manager is locked while security updates are being installed, so command that precedes `colima update` waits until they are installed (which may take a few minutes).
 
 ```console
 $ export COLIMA_HOME=/Volumes/Docker
@@ -102,13 +102,15 @@ $ colima --profile bitcoin-node stop
 
 ### Step 7: configure .env
 
+`utilities/update-dotenv.sh` updates .env to desired versions.
+
 > Heads-up: use `BITCOIND_DB_CACHE` to set database cache memory allocation (defaults to `2048`).
 
 > Heads-up: use `BITCOIND_MAX_UPLOAD_TARGET` to set daily upload target (defaults to unlimited, use `500M` for a 500MB per day upload target).
 
 > Heads-up: use `BITCOIND_PERSIST_MEMPOOL` to set mempool persistence (defaults to non-persistent, use `1` to enable mempool persistence if node runs 24/7[<sup>1</sup>](#fee-estimates)).
 
-> Heads-up: use `utilities/update-dotenv.sh` to update .env to desired versions (updating `TOR_VERSION` to latest version is required given Tor package repository only indexes latest version).
+> Heads-up: updating `TOR_VERSION` to latest version is required given Tor package repository only indexes latest version.
 
 ```console
 $ cp .env.sample .env
@@ -180,9 +182,9 @@ $ wakeful utilities/run.sh \
 
 ### Run Electrum
 
-> Heads-up: requires Electrum [app](https://electrum.org/#download).
+`electrum/run.sh` starts Electrum without wallet persistence using RAM disk.
 
-> Heads-up: `electrum/run.sh` starts Electrum without data persistence using RAM disk.
+> Heads-up: requires Electrum [app](https://electrum.org/#download).
 
 ```console
 $ electrum/run.sh
@@ -210,7 +212,9 @@ $ git checkout v2.2.0
 
 ### Step 4: update .env
 
-> Heads-up: use `utilities/update-dotenv.sh` to update .env to desired versions (updating `TOR_VERSION` to latest version is required given Tor package repository only indexes latest version).
+`utilities/update-dotenv.sh` updates .env to desired versions.
+
+> Heads-up: updating `TOR_VERSION` to latest version is required given Tor package repository only indexes latest version.
 
 ```console
 $ utilities/update-dotenv.sh
@@ -218,9 +222,11 @@ $ utilities/update-dotenv.sh
 
 ### Step 5: update Colima config
 
+`colima.yaml.sample` may have changed since Colima was configured, so `utilities/update-colima-config.sh` replaces `colima.yaml` with `colima.yaml.sample` while keeping `cpu`, `disk` and `memory`.
+
 > Heads-up: replace `Docker` with external volume name (if applicable) and reconnect external volume if it was ejected when stopping Bitcoin node.
 
-> Heads-up: `colima.yaml.sample` may have changed since Colima was configured, so `utilities/update-colima-config.sh` replaces `colima.yaml` with `colima.yaml.sample` while keeping `cpu`, `disk` and `memory` (other changes made to `colima.yaml` are not kept, see `colima.yaml.backup`).
+> Heads-up: other changes made to `colima.yaml` are not kept (see `colima.yaml.backup`).
 
 ```console
 $ utilities/update-colima-config.sh --volume /Volumes/Docker
@@ -228,11 +234,11 @@ $ utilities/update-colima-config.sh --volume /Volumes/Docker
 
 ### Step 6: update Docker
 
+Updates Docker and containerd running in virtual machine, which are not covered by security updates installed in background.
+
+Package manager is locked while security updates are being installed, so command that precedes `colima update` waits until they are installed (which may take a few minutes).
+
 > Heads-up: replace `Docker` with external volume name (if applicable).
-
-> Heads-up: updates Docker and containerd running in virtual machine, which are not covered by security updates installed in background.
-
-> Heads-up: package manager is locked while security updates are being installed, so command that precedes `colima update` waits until they are installed (which may take a few minutes).
 
 ```console
 $ export COLIMA_HOME=/Volumes/Docker
@@ -246,11 +252,13 @@ $ colima --profile bitcoin-node update
 
 ### Step 7: rebuild images
 
+Images are rebuilt after every upgrade (containers are created again using rebuilt images on next run, Docker volumes are kept).
+
+Electrs is built from source, which takes a while unless Docker build cache holds previous build.
+
 > Heads-up: replace `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
 
-> Heads-up: `utilities/run.sh` refuses to run images built using another version of repo, so images are rebuilt after every upgrade (containers are created again using rebuilt images on next run, Docker volumes are kept).
-
-> Heads-up: Electrs is built from source, which takes a while unless Docker build cache holds previous build.
+> Heads-up: `utilities/run.sh` refuses to run images built using another version of repo.
 
 ```console
 $ export DOCKER_HOST=unix://${COLIMA_HOME}/bitcoin-node/docker.sock
@@ -278,11 +286,11 @@ $ wakeful utilities/run.sh \
 
 ### Create aliases
 
-> Heads-up: replace `$HOME/bitcoin-node-docker` with path to bitcoin-node-docker folder, `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
-
-Once aliases have been created, one can run `bitcoin-node` to start Bitcoin node and `electrum` to start Electrum without data persistence.
+Once aliases have been created, one can run `bitcoin-node` to start Bitcoin node and `electrum` to start Electrum without wallet persistence.
 
 **Use <kbd>Ctrl+C</kbd> to stop Bitcoin node and eject volume.**
+
+> Heads-up: replace `$HOME/bitcoin-node-docker` with path to bitcoin-node-docker folder, `bitcoin-core-over-tor` with desired profile and `Docker` with external volume name (if applicable).
 
 ```console
 $ cat << 'EOF' >> $HOME/.zshrc
@@ -300,7 +308,7 @@ Cloning copies dataset to destination volume, which can be shared without reveal
 
 To run node from cloned volume, complete [setup](#setup) using that volume (virtual machine is created on Mac that runs node) and run node (images are built on first run and node syncs blocks mined since dataset was cloned).
 
-> Heads-up: replace `/Volumes/Clone` with destination volume name (destination volume has to use APFS and should be as large as source volume) and use `--source` to override source volume (if applicable).
+> Heads-up: replace `/Volumes/Clone` with destination volume name (destination volume has to be APFS (Encrypted) volume and should be as large as source volume) and use `--source` to override source volume (if applicable).
 
 > Heads-up: do not run node from cloned volume before sharing it (running node creates virtual machine on volume, which reveals user name of Mac).
 

@@ -11,13 +11,13 @@ show_help() {
   cat << EOF
 Usage: run.sh [options]
 
-Start Electrum without data persistence using RAM disk.
+Start Electrum without wallet persistence using RAM disk.
 
 Options:
   -h, --help    Show this help message
 
 Description:
-  This script starts Electrum without data persistence by:
+  This script starts Electrum without wallet persistence by:
   1. Making sure /Volumes/tmp is not taken
   2. Creating 100MB RAM disk
   3. Partitioning RAM disk using APFS file system
