@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# Runs inside privileged container that runs offline on temporary worker virtual machine (see clone.sh)
+# Runs inside container that runs offline on temporary virtual machine (see clone.sh), which mounts directories
+# copied from source at /mnt/source (read-only) and Docker volumes of destination at /mnt/destination
 
 bold=$(tput bold)
 red=$(tput setaf 1)
@@ -9,92 +10,61 @@ normal=$(tput sgr0)
 set -o errexit
 set -o pipefail
 
-project_name="${1}"
-force="${2}"
-source_uuid="${3}"
-destination_uuid="${4}"
+force="${1}"
 
-source_device=""
-destination_device=""
+source_bitcoind=/mnt/source/bitcoind
+source_electrs=/mnt/source/electrs
+destination_bitcoind=/mnt/destination/bitcoind
+destination_electrs=/mnt/destination/electrs
 
-for device in /dev/vd[b-z] /dev/vd[b-z][0-9]*; do
-  if [[ ! -b "${device}" ]]; then
-    continue
-  fi
-  uuid=$(blkid --match-tag UUID --output value "${device}" 2> /dev/null || true)
-  if [[ "${uuid}" == "${source_uuid}" ]]; then
-    source_device="${device}"
-  elif [[ "${uuid}" == "${destination_uuid}" ]]; then
-    destination_device="${device}"
+# Make sure directories are mounted (rsync would otherwise copy from or to file system of container)
+for directory in "${source_bitcoind}/blocks" "${source_bitcoind}/chainstate" "${source_bitcoind}/indexes" "${source_electrs}" "${destination_bitcoind}" "${destination_electrs}"; do
+  if ! grep --quiet " ${directory} " /proc/mounts; then
+    echo "${bold}${red}Error: ${directory} is not mounted${normal}" >&2
+    exit 1
   fi
 done
 
-if [[ -z "${source_device}" || -z "${destination_device}" ]]; then
-  echo "${bold}${red}Error: cannot find source and destination data disks${normal}" >&2
-  exit 1
-fi
+source_height=$(find "${source_bitcoind}/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
+destination_height=$(find "${destination_bitcoind}/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
 
-mkdir -p /mnt/source /mnt/destination
-
-mount "${source_device}" /mnt/source
-
-mount "${destination_device}" /mnt/destination
-
-# Docker volumes are looked up at exact path (Colima stores /var/lib/docker in docker directory of data disk)
-# instead of being searched for, so directory created by container in its volume cannot be mistaken for them
-source_volumes=/mnt/source/docker/volumes
-destination_volumes=/mnt/destination/docker/volumes
-
-if [[ ! -d "${source_volumes}/${project_name}_bitcoind" ]]; then
-  echo "${bold}${red}Error: cannot find source Docker volumes (make sure source virtual machine was stopped gracefully)${normal}" >&2
-  exit 1
-fi
-
-if [[ ! -d "${destination_volumes}/${project_name}_bitcoind" ]]; then
-  echo "${bold}${red}Error: cannot find destination Docker volumes (make sure destination virtual machine was stopped gracefully)${normal}" >&2
-  exit 1
-fi
-
-source_height=$(find "${source_volumes}/${project_name}_bitcoind/_data/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
-destination_height=$(find "${destination_volumes}/${project_name}_bitcoind/_data/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
+# Statuses used when cloning is refused (clone.sh says why once temporary virtual machine is deleted)
+source_blocks_missing=64
+destination_ahead=65
 
 # Datasets cannot be compared when destination has blocks while blocks of source cannot be found, so cloning is
 # refused (new destination has no blocks, in which case there is nothing to protect)
 if [[ "${force}" != "true" && -z "${source_height}" && -n "${destination_height}" ]]; then
-  echo "${bold}${red}Error: cannot find blocks of source dataset while destination dataset has blocks (are --source and --destination reversed? use --force to override)${normal}" >&2
-  exit 1
+  exit "${source_blocks_missing}"
 fi
 
 if [[ "${force}" != "true" && -n "${source_height}" && -n "${destination_height}" ]] && (( 10#${destination_height} > 10#${source_height} )); then
-  echo "${bold}${red}Error: destination dataset is ahead of source dataset (are --source and --destination reversed? use --force to override)${normal}" >&2
-  exit 1
+  exit "${destination_ahead}"
 fi
 
-total=$(du --bytes --summarize \
-  "${source_volumes}/${project_name}_bitcoind/_data/blocks" \
-  "${source_volumes}/${project_name}_bitcoind/_data/chainstate" \
-  "${source_volumes}/${project_name}_bitcoind/_data/indexes" \
-  "${source_volumes}/${project_name}_electrs/_data" \
-  | awk '{ sum += $1 } END { printf "%.0f\n", sum }')
+# Print size of given directories in GB
+size() {
+  du --bytes --summarize --total "${@}" | awk 'END { printf "%.0f\n", $1 / 1000000000 }'
+}
 
-printf "${bold}Cloning about %sGB of dataset…${normal}\n" "$((total / 1000000000))"
-
-rsync --archive --delete --info=progress2 \
-  "${source_volumes}/${project_name}_bitcoind/_data/blocks" \
-  "${source_volumes}/${project_name}_bitcoind/_data/chainstate" \
-  "${source_volumes}/${project_name}_bitcoind/_data/indexes" \
-  "${destination_volumes}/${project_name}_bitcoind/_data"
+# Each copy shows its own progress, so each is announced along with its size
+printf "${bold}Cloning Bitcoin Core dataset (about %sGB)…${normal}\n" "$(size "${source_bitcoind}/blocks" "${source_bitcoind}/chainstate" "${source_bitcoind}/indexes")"
 
 rsync --archive --delete --info=progress2 \
-  "${source_volumes}/${project_name}_electrs/_data/" \
-  "${destination_volumes}/${project_name}_electrs/_data"
+  "${source_bitcoind}/blocks" \
+  "${source_bitcoind}/chainstate" \
+  "${source_bitcoind}/indexes" \
+  "${destination_bitcoind}"
+
+printf "${bold}Cloning Electrs index (about %sGB)…${normal}\n" "$(size "${source_electrs}")"
+
+rsync --archive --delete --info=progress2 \
+  "${source_electrs}/" \
+  "${destination_electrs}"
 
 # Docker volumes of destination are created by Docker (owned by root), so owner of source is applied to them
 # (dataset is cloned as is, including owner of files)
-for name in bitcoind electrs; do
-  chown --reference="${source_volumes}/${project_name}_${name}/_data" "${destination_volumes}/${project_name}_${name}/_data"
-done
-
-umount /mnt/source /mnt/destination
+chown --reference="${source_bitcoind}/blocks" "${destination_bitcoind}"
+chown --reference="${source_electrs}" "${destination_electrs}"
 
 printf "${bold}Cloned dataset${normal}\n"

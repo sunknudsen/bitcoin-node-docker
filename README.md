@@ -73,8 +73,6 @@ $ cp config.json.sample $HOME/.docker/config.json
 
 ### Step 6: configure [Colima](https://github.com/abiosoft/colima)
 
-> Heads-up: skip this step when using [cloned dataset](#clone-bitcoin-node-docker-dataset) (Colima is already configured on cloned volume).
-
 > Heads-up: replace `Docker` with external volume name and adjust `cpu` and `memory` if hardware can handle heavier workloads (defaults are optimized for Apple silicon MacBook Air computers with 8GB of memory and passive cooling).
 
 > Heads-up: `colima.yaml.sample` provisions firewall rules and installs security updates of virtual machine (including kernel) in background whenever virtual machine is running (upgraded kernel is used on next start).
@@ -296,11 +294,13 @@ $ source $HOME/.zshrc
 
 ### Clone bitcoin-node-docker dataset
 
-Cloning copies dataset to destination volume (once cloned, run node from destination volume using `utilities/run.sh`). Cloned volume can be shared without revealing anything about one’s addresses or transactions.
+Cloning copies dataset to destination volume, which can be shared without revealing anything about one’s addresses, transactions or Mac.
 
-When using cloned volume on another Mac, complete [setup](#setup) steps 1 to 5 and step 7 (skip step 6 given Colima is already configured on cloned volume) and run node (images are built on first run and node syncs blocks mined since dataset was cloned).
+To run node from cloned volume, complete [setup](#setup) using that volume (virtual machine is created on Mac that runs node) and run node (images are built on first run and node syncs blocks mined since dataset was cloned).
 
-> Heads-up: replace `/Volumes/Clone` with destination volume name (destination volume should be as large as source volume and keep same volume name when running node) and use `--source` to override source volume (if applicable).
+> Heads-up: replace `/Volumes/Clone` with destination volume name (destination volume has to use APFS and should be as large as source volume) and use `--source` to override source volume (if applicable).
+
+> Heads-up: do not run node from cloned volume before sharing it (running node creates virtual machine on volume, which reveals user name of Mac).
 
 ```console
 $ utilities/clone.sh --destination /Volumes/Clone

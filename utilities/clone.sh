@@ -11,7 +11,6 @@ project_directory=$(cd "$(dirname "${0}")" && cd ../ && pwd)
 project_name=$(basename "${project_directory}" | tr "[:upper:]" "[:lower:]")
 
 colima_profile=bitcoin-node
-colima_worker_profile=bitcoin-node-worker
 
 clone_image=bitcoin-node-docker/clone
 
@@ -40,31 +39,37 @@ Description:
   This script clones dataset by:
   1. Checking if source and destination volumes are mounted
   2. Making sure source virtual machine is stopped
-  3. Provisioning destination virtual machine and Docker volumes
-  4. Creating near-instant copy-on-write APFS clone of source data
-     disk (source data disk is never opened)
-  5. Starting temporary worker virtual machine (profile
-     bitcoin-node-worker) and attaching source data disk clone and
-     destination data disk as virtio block devices (fastest disk I/O
-     path)
-  6. Installing rsync in image, so container that has access to data
-     disks runs offline
+  3. Creating near-instant snapshot of source data disk (copy-on-write
+     APFS clone, source data disk is never opened)
+  4. Starting temporary virtual machine from source volume whose data
+     disk is created on destination volume, and creating Docker
+     volumes on it
+  5. Installing rsync in image, so container that copies dataset runs
+     offline (and can only read what is copied)
+  6. Attaching snapshot to temporary virtual machine as virtio block
+     device (fastest disk I/O path), once rsync is installed
   7. Making sure destination dataset is not ahead of source dataset
      (protects against reversing --source and --destination)
   8. Copying blocks, chainstate and indexes from bitcoind volume and
      everything from electrs volume using rsync (interrupted cloning
      can be resumed by running clone.sh again)
-  9. Deleting temporary worker virtual machine and source data disk
-     clone
+  9. Deleting temporary virtual machine and snapshot
+
+  Destination volume only holds data disk and file Colima uses to keep
+  track of it, so virtual machine is created on Mac that runs node
+  from it (nothing about Mac used to clone dataset is written to
+  destination volume).
 
   Node-specific files such as anchors.dat, banlist.json,
   fee_estimates.dat, mempool.dat, onion_v3_private_key, peers.dat and
   settings.json are excluded so dataset can be shared without
   revealing anything about one’s addresses or transactions.
 
-  Once cloned, run node using run.sh --volume <destination>.
+  To run node from cloned volume, complete setup of README using that
+  volume.
 
-  Destination volume should be as large as source volume.
+  Destination volume has to use APFS and should be as large as source
+  volume.
 EOF
 }
 
@@ -105,6 +110,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+source="${source%/}"
+destination="${destination%/}"
+
 if [[ -z "${destination}" ]]; then
   echo "${bold}${red}Error: --destination is required${normal}" >&2
   exit 1
@@ -128,151 +136,130 @@ if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --
   exit 1
 fi
 
-export COLIMA_HOME="${source}"
+# Make sure volumes are mounted at these exact paths and use APFS (snapshot is copy-on-write clone, and data disk is
+# sparse file that is larger than what it holds)
+for volume in "${source}" "${destination}"; do
+  if ! grep --fixed-strings "on ${volume} (" <<< "$(mount)" | grep --quiet "apfs"; then
+    echo "${bold}${red}Error: please connect ${volume} (must be APFS volume)${normal}" >&2
+    exit 1
+  fi
+done
 
-source_mount=$(grep --fixed-strings "on ${COLIMA_HOME} (" <<< "$(mount)" || true)
-
-if ! grep --quiet "apfs" <<< "${source_mount}"; then
-  echo "${bold}${red}Error: please connect ${COLIMA_HOME} (must be APFS volume)${normal}" >&2
-  exit 1
-fi
-
-if ! grep --fixed-strings --quiet "on ${destination} (" <<< "$(mount)"; then
-  echo "${bold}${red}Error: please connect ${destination}${normal}" >&2
-  exit 1
-fi
-
-if grep --quiet '"status":"Running"' <<< "$(colima list --json 2> /dev/null)"; then
+if grep --quiet '"status":"Running"' <<< "$(COLIMA_HOME="${source}" colima list --json 2> /dev/null)"; then
   echo "${bold}${red}Error: please stop Bitcoin node${normal}" >&2
   exit 1
 fi
 
-source_datadisk="${source}/_lima/_disks/colima-${colima_profile}/datadisk"
-destination_datadisk="${destination}/_lima/_disks/colima-${colima_profile}/datadisk"
-clone_directory="${source}/bitcoin-node-dataset-source"
-source_symlink="${destination}/_lima/_disks/bitcoin-node-dataset-source"
-destination_symlink="${destination}/_lima/_disks/bitcoin-node-dataset-destination"
+source_colima_config="${source}/${colima_profile}/colima.yaml"
+source_data_disk="${source}/_lima/_disks/colima-${colima_profile}/datadisk"
 
-if [[ ! -f "${source_datadisk}" ]]; then
-  echo "${bold}${red}Error: cannot find ${source_datadisk}${normal}" >&2
+destination_lima_disks="${destination}/_lima/_disks"
+destination_data_disk="${destination_lima_disks}/colima-${colima_profile}/datadisk"
+destination_data_disk_lock="${destination_lima_disks}/colima-${colima_profile}/in_use_by"
+destination_state_file="${destination}/_store/colima-${colima_profile}.json"
+
+# Temporary virtual machine runs from source volume (its files hold name of user, so they are kept off destination
+# volume) and is named after profile of node, so data disk and state file it creates on destination volume carry
+# names Colima looks for when node is run from destination volume
+temporary_vm_home="${source}/bitcoin-node-clone"
+temporary_vm_state_file="${temporary_vm_home}/_store/colima-${colima_profile}.json"
+
+# Snapshot of source data disk is kept with temporary virtual machine and attached to it as disk, which Lima looks up
+# in its disk directory (snapshot_link) and mounts at /mnt/lima-<disk name> (Colima stores /var/lib/docker in docker
+# directory of data disk)
+snapshot_disk=bitcoin-node-snapshot
+snapshot_directory="${temporary_vm_home}/snapshot"
+snapshot_link="${destination_lima_disks}/${snapshot_disk}"
+snapshot_volumes="/mnt/lima-${snapshot_disk}/docker/volumes"
+snapshot_bitcoind="${snapshot_volumes}/${project_name}_bitcoind/_data"
+snapshot_electrs="${snapshot_volumes}/${project_name}_electrs/_data"
+
+if [[ ! -f "${source_data_disk}" ]]; then
+  echo "${bold}${red}Error: cannot find ${source_data_disk}${normal}" >&2
   exit 1
 fi
 
-destination_docker_host="unix://${destination}/${colima_profile}/docker.sock"
-worker_docker_host="unix://${destination}/${colima_worker_profile}/docker.sock"
+# Data disk is created using size of source data disk (size set in colima.yaml of destination does not resize
+# existing data disk)
+data_disk_size=$(awk '$1 == "disk:" { print $2; exit }' "${source_colima_config}" 2> /dev/null || true)
 
-if [[ ! -f "${destination}/${colima_profile}/colima.yaml" ]]; then
-  mkdir -p "${destination}/${colima_profile}"
-  cp "${project_directory}/colima.yaml.sample" "${destination}/${colima_profile}/colima.yaml"
+if [[ ! "${data_disk_size}" =~ ^[0-9]+$ ]]; then
+  echo "${bold}${red}Error: cannot read disk from ${source_colima_config}${normal}" >&2
+  exit 1
 fi
 
-printf "${bold}Provisioning destination virtual machine…${normal}\n"
+# From here on, colima, limactl and docker only reach temporary virtual machine (Colima is never run from destination
+# volume)
+export COLIMA_HOME="${temporary_vm_home}"
+export LIMA_HOME="${temporary_vm_home}/_lima"
+export DOCKER_HOST="unix://${temporary_vm_home}/${colima_profile}/docker.sock"
 
-# Stop destination virtual machine when provisioning fails or is interrupted
-trap 'COLIMA_HOME="${destination}" colima --profile "${colima_profile}" stop' EXIT
+# Delete temporary virtual machine and snapshot, which may not exist (clean_up also runs before they are created).
+# Data disk is kept given Colima only deletes it when --data is used
+clean_up() {
+  colima --profile "${colima_profile}" stop > /dev/null 2>&1 || true
+  colima --profile "${colima_profile}" delete --force > /dev/null 2>&1 || true
+  rm -f "${snapshot_link}"
+  # Lock left on destination data disk by temporary virtual machine (when it was not stopped gracefully)
+  if [[ "$(readlink "${destination_data_disk_lock}" 2> /dev/null || true)" == "${temporary_vm_home}/"* ]]; then
+    rm -f "${destination_data_disk_lock}"
+  fi
+  # Disk directory of temporary virtual machine is symlink to destination volume, which rm does not follow
+  rm -rf "${temporary_vm_home}"
+}
 
-COLIMA_HOME="${destination}" colima --profile "${colima_profile}" start
+trap clean_up EXIT
 
-if [[ -n "$(DOCKER_HOST="${destination_docker_host}" docker ps --filter volume="${project_name}_bitcoind" --quiet)" || -n "$(DOCKER_HOST="${destination_docker_host}" docker ps --filter volume="${project_name}_electrs" --quiet)" ]]; then
-  echo "${bold}${red}Error: please stop Bitcoin node on destination${normal}" >&2
+# Remove what interrupted cloning left behind
+clean_up
+
+printf "${bold}Creating snapshot of source data disk…${normal}\n"
+
+mkdir -p "${snapshot_directory}" "${LIMA_HOME}" "${destination_lima_disks}"
+
+# Snapshot is copy-on-write APFS clone of source data disk
+cp -c "${source_data_disk}" "${snapshot_directory}/datadisk"
+
+# Disk directory of temporary virtual machine is symlink to disk directory of destination volume, so data disk is
+# created on destination volume
+ln -s "${destination_lima_disks}" "${LIMA_HOME}/_disks"
+
+ln -s "${snapshot_directory}" "${snapshot_link}"
+
+# State file tells Colima that data disk was formatted (without it, Lima 2.2.1 and earlier formats existing data
+# disk), so state file of destination volume is used when resuming or cloning again
+if [[ -f "${destination_state_file}" ]]; then
+  mkdir -p "${temporary_vm_home}/_store"
+  cp "${destination_state_file}" "${temporary_vm_state_file}"
+fi
+
+printf "${bold}Starting temporary virtual machine…${normal}\n"
+
+colima --profile "${colima_profile}" start \
+  --activate=false \
+  --cpu 2 \
+  --disk "${data_disk_size}" \
+  --memory 2 \
+  --mount none \
+  --vm-type vz
+
+if [[ ! -f "${destination_data_disk}" ]]; then
+  echo "${bold}${red}Error: cannot find ${destination_data_disk}${normal}" >&2
   exit 1
 fi
 
 for name in bitcoind electrs; do
-  DOCKER_HOST="${destination_docker_host}" docker volume create \
+  docker volume create \
     --label "com.docker.compose.project=${project_name}" \
     --label "com.docker.compose.volume=${name}" \
     "${project_name}_${name}" > /dev/null
 done
 
-COLIMA_HOME="${destination}" colima --profile "${colima_profile}" stop
-
-trap - EXIT
-
-if [[ ! -f "${destination_datadisk}" ]]; then
-  echo "${bold}${red}Error: cannot find ${destination_datadisk}${normal}" >&2
-  exit 1
-fi
-
-datadisk_uuid() {
-  offset=0
-  if [[ "$(xxd -plain -s 512 -l 8 "${1}")" == "4546492050415254" ]]; then
-    start_sector_hex=$(xxd -plain -s 1056 -l 8 "${1}" | fold -w 2 | tail -r | tr -d "\n")
-    offset=$((16#${start_sector_hex} * 512))
-  fi
-  if [[ "$(xxd -plain -s $((offset + 1080)) -l 2 "${1}")" != "53ef" ]]; then
-    return 1
-  fi
-  xxd -plain -s $((offset + 1128)) -l 16 "${1}" | sed 's/^\(.\{8\}\)\(.\{4\}\)\(.\{4\}\)\(.\{4\}\)\(.\{12\}\)$/\1-\2-\3-\4-\5/'
-}
-
-if ! source_uuid=$(datadisk_uuid "${source_datadisk}"); then
-  echo "${bold}${red}Error: cannot find ext4 filesystem on ${source_datadisk}${normal}" >&2
-  exit 1
-fi
-
-if ! destination_uuid=$(datadisk_uuid "${destination_datadisk}"); then
-  echo "${bold}${red}Error: cannot find ext4 filesystem on ${destination_datadisk}${normal}" >&2
-  exit 1
-fi
-
-if [[ -z "${source_uuid}" || -z "${destination_uuid}" || "${source_uuid}" == "${destination_uuid}" ]]; then
-  echo "${bold}${red}Error: cannot tell source and destination data disks apart using filesystem UUIDs${normal}" >&2
-  exit 1
-fi
-
-# Temporary worker virtual machine and clone directory may not exist (clean_up also runs before they are created)
-clean_up() {
-  COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" stop > /dev/null 2>&1 || true
-  COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" delete --force > /dev/null 2>&1 || true
-  rm -f "${source_symlink}" "${destination_symlink}" "${clone_directory}/datadisk" "${clone_directory}/in_use_by"
-  rmdir "${clone_directory}" 2> /dev/null || true
-  if grep --no-messages --quiet "${colima_worker_profile}" "${destination}/_lima/_disks/colima-${colima_profile}/in_use_by"; then
-    rm -f "${destination}/_lima/_disks/colima-${colima_profile}/in_use_by"
-  fi
-}
-
-trap clean_up EXIT
-
-printf "${bold}Creating copy-on-write clone of source data disk…${normal}\n"
-
-clean_up
-
-mkdir -p "${clone_directory}"
-
-cp -c "${source_datadisk}" "${clone_directory}/datadisk"
-
-ln -s "${clone_directory}" "${source_symlink}"
-
-ln -s "${destination}/_lima/_disks/colima-${colima_profile}" "${destination_symlink}"
-
-printf "${bold}Starting temporary worker virtual machine…${normal}\n"
-
-COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" start \
-  --activate=false \
-  --cpu 2 \
-  --disk 10 \
-  --memory 2 \
-  --mount none \
-  --vm-type vz
-
-COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" stop
-
-# bitcoin-node-dataset-source is symlink to source data disk clone and bitcoin-node-dataset-destination is symlink to destination data disk (colima-bitcoin-node, name assigned by Colima)
-if ! LIMA_HOME="${destination}/_lima" limactl --log-level error edit "colima-${colima_worker_profile}" --tty=false --set '.additionalDisks = [{"name": "bitcoin-node-dataset-source", "format": false}, {"name": "bitcoin-node-dataset-destination", "format": false}]'; then
-  echo "${bold}${red}Error: cannot attach data disks to temporary worker virtual machine${normal}" >&2
-  exit 1
-fi
-
-if ! LIMA_HOME="${destination}/_lima" limactl --log-level error start "colima-${colima_worker_profile}"; then
-  echo "${bold}${red}Error: cannot start temporary worker virtual machine${normal}" >&2
-  exit 1
-fi
-
 printf "${bold}Installing rsync…${normal}\n"
 
-# rsync is installed in image beforehand so container that has access to data disks runs offline
-if ! DOCKER_HOST="${worker_docker_host}" docker build --quiet --tag "${clone_image}" - > /dev/null << EOF
+# rsync is installed in image (which downloads packages) before snapshot is attached to temporary virtual machine,
+# so container that copies dataset runs offline
+if ! docker build --quiet --tag "${clone_image}" - > /dev/null << EOF
 FROM debian:trixie-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes rsync
 EOF
@@ -281,23 +268,111 @@ then
   exit 1
 fi
 
-# Temporary worker virtual machine is deleted whether cloning succeeds or not, so status is kept for later
+colima --profile "${colima_profile}" stop
+
+# State file is copied before dataset so interrupted cloning can be resumed
+if [[ ! -f "${temporary_vm_state_file}" ]]; then
+  echo "${bold}${red}Error: cannot find ${temporary_vm_state_file}${normal}" >&2
+  exit 1
+fi
+
+mkdir -p "${destination}/_store"
+
+cp "${temporary_vm_state_file}" "${destination_state_file}"
+
+# Snapshot is attached after data disk of temporary virtual machine (which Colima expects first)
+if ! limactl --log-level error edit "colima-${colima_profile}" --tty=false --set ".additionalDisks += [{\"name\": \"${snapshot_disk}\", \"format\": false}]"; then
+  echo "${bold}${red}Error: cannot attach snapshot to temporary virtual machine${normal}" >&2
+  exit 1
+fi
+
+if ! limactl --log-level error start "colima-${colima_profile}"; then
+  echo "${bold}${red}Error: cannot start temporary virtual machine${normal}" >&2
+  exit 1
+fi
+
+# Docker socket is forwarded to host once Docker is running in temporary virtual machine, which may be after
+# virtual machine is reported as started
+docker_ready=false
+for attempt in $(seq 1 60); do
+  if docker info > /dev/null 2>&1; then
+    docker_ready=true
+    break
+  fi
+  sleep 1
+done
+
+if [[ "${docker_ready}" != true ]]; then
+  echo "${bold}${red}Error: cannot reach Docker of temporary virtual machine${normal}" >&2
+  exit 1
+fi
+
+# Directories that are copied are looked up at exact path in snapshot (instead of being searched for), so directory
+# created by container in its volume cannot be mistaken for them
+for directory in "${snapshot_bitcoind}/blocks" "${snapshot_bitcoind}/chainstate" "${snapshot_bitcoind}/indexes" "${snapshot_electrs}"; do
+  if ! limactl --log-level error shell --workdir / "colima-${colima_profile}" sudo test -d "${directory}" < /dev/null; then
+    echo "${bold}${red}Error: cannot find source Docker volumes (make sure source virtual machine was stopped gracefully)${normal}" >&2
+    exit 1
+  fi
+done
+
+# Temporary virtual machine is deleted whether cloning succeeds or not, so status is kept for later, and Ctrl+C is
+# noted so interrupted cloning can be told apart from failed cloning
 status=0
+interrupted=false
 
-DOCKER_HOST="${worker_docker_host}" docker run --env TERM --interactive --network none --privileged --rm \
-  --volume /dev:/dev \
+trap 'interrupted=true' INT
+
+# Container can only read directories that are copied (--mount fails when directory is missing, whereas --volume
+# would create it) and write to Docker volumes of destination. Docker only sends Ctrl+C to first process of
+# container, so init process is used to pass it on to rsync (which would otherwise keep copying)
+docker run --env TERM --env TINI_KILL_PROCESS_GROUP=1 --init --interactive --network none --rm \
+  --mount "type=bind,source=${snapshot_bitcoind}/blocks,target=/mnt/source/bitcoind/blocks,readonly" \
+  --mount "type=bind,source=${snapshot_bitcoind}/chainstate,target=/mnt/source/bitcoind/chainstate,readonly" \
+  --mount "type=bind,source=${snapshot_bitcoind}/indexes,target=/mnt/source/bitcoind/indexes,readonly" \
+  --mount "type=bind,source=${snapshot_electrs},target=/mnt/source/electrs,readonly" \
+  --volume "${project_name}_bitcoind:/mnt/destination/bitcoind" \
+  --volume "${project_name}_electrs:/mnt/destination/electrs" \
   "${clone_image}" \
-  bash -s "${project_name}" "${force}" "${source_uuid}" "${destination_uuid}" < "${project_directory}/utilities/clone-guest.sh" || status=$?
+  bash -s "${force}" < "${project_directory}/utilities/clone-guest.sh" || status=$?
 
-printf "${bold}Deleting temporary worker virtual machine…${normal}\n"
+trap - INT
 
-COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" stop
+printf "${bold}Deleting temporary virtual machine and snapshot…${normal}\n"
 
-COLIMA_HOME="${destination}" colima --profile "${colima_worker_profile}" delete --force
+# Image and build cache used to clone dataset are stored on data disk, so they are removed from it
+docker image rm "${clone_image}" > /dev/null 2>&1 || true
+docker builder prune --all --force > /dev/null 2>&1 || true
 
-if [[ "${status}" != "0" ]]; then
+colima --profile "${colima_profile}" stop
+
+colima --profile "${colima_profile}" delete --force
+
+# Script that copies dataset exits using 64 or 65 when it refuses to (see clone-guest.sh)
+if [[ "${status}" == 64 ]]; then
+  echo "${bold}${red}Error: cannot find blocks of source dataset while destination dataset has blocks (are --source and --destination reversed? use --force to override)${normal}" >&2
+  exit 1
+fi
+
+if [[ "${status}" == 65 ]]; then
+  echo "${bold}${red}Error: destination dataset is ahead of source dataset (are --source and --destination reversed? use --force to override)${normal}" >&2
+  exit 1
+fi
+
+if [[ "${status}" != 0 && "${interrupted}" == true ]]; then
+  echo "${bold}${red}Error: cloning was interrupted, please run clone.sh again to resume${normal}" >&2
+  exit 1
+fi
+
+if [[ "${status}" != 0 ]]; then
   echo "${bold}${red}Error: cloning failed, please run clone.sh again to resume${normal}" >&2
   exit 1
 fi
 
 printf "${bold}Cloned dataset to %s${normal}\n" "${destination}"
+
+# Virtual machine found on destination volume was created by running node from it (or by cloning using earlier
+# release), not by this script
+if [[ -d "${destination}/_lima/colima-${colima_profile}" ]]; then
+  printf "Heads-up: %s holds virtual machine created on this Mac (which names its user), delete it using COLIMA_HOME=%s colima --profile %s delete before sharing volume.\n" "${destination}" "${destination}" "${colima_profile}"
+fi
