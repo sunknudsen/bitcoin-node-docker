@@ -36,7 +36,8 @@ Options:
 
 Description:
   This script starts a Bitcoin node by:
-  1. Checking if specified volume is mounted
+  1. Checking if specified volume is mounted and is APFS (Encrypted)
+     volume
   2. Provisioning Colima firewall rules based on specified profile
      (aborts if rules are missing from colima.yaml or if bind mounts
      are not disabled in colima.yaml)
@@ -101,6 +102,14 @@ export DOCKER_HOST="unix://${COLIMA_HOME}/${colima_profile}/docker.sock"
 # volume was ejected, macOS mounts volume at path that ends with number)
 if ! grep --fixed-strings --quiet "on ${COLIMA_HOME} (" <<< "$(mount)"; then
   echo "${bold}${red}Error: please connect ${COLIMA_HOME}${normal}" >&2
+  exit 1
+fi
+
+# Make sure volume is APFS (Encrypted) volume, so what it holds (dataset, onion service key and Tor state) is
+# protected once volume is ejected
+volume_info=$(diskutil info "${COLIMA_HOME}" 2> /dev/null || true)
+if ! grep --extended-regexp --quiet "File System Personality:.*APFS" <<< "${volume_info}" || ! grep --extended-regexp --quiet "FileVault:[[:space:]]+Yes" <<< "${volume_info}"; then
+  echo "${bold}${red}Error: ${COLIMA_HOME} has to be APFS (Encrypted) volume${normal}" >&2
   exit 1
 fi
 

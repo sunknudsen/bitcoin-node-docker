@@ -37,7 +37,8 @@ Options:
 
 Description:
   This script clones dataset by:
-  1. Checking if source and destination volumes are mounted
+  1. Checking if source and destination volumes are mounted and are
+     APFS (Encrypted) volumes
   2. Making sure source virtual machine is stopped
   3. Creating near-instant snapshot of source data disk (copy-on-write
      APFS clone, source data disk is never opened)
@@ -68,8 +69,7 @@ Description:
   To run node from cloned volume, complete setup of README using that
   volume.
 
-  Destination volume has to use APFS and should be as large as source
-  volume.
+  Destination volume should be as large as source volume.
 EOF
 }
 
@@ -136,11 +136,16 @@ if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --
   exit 1
 fi
 
-# Make sure volumes are mounted at these exact paths and use APFS (snapshot is copy-on-write clone, and data disk is
-# sparse file that is larger than what it holds)
+# Make sure volumes are mounted at these exact paths and are APFS (Encrypted) volumes (snapshot is copy-on-write
+# clone, data disk is sparse file that is larger than what it holds and utilities/run.sh refuses other volumes)
 for volume in "${source}" "${destination}"; do
-  if ! grep --fixed-strings "on ${volume} (" <<< "$(mount)" | grep --quiet "apfs"; then
-    echo "${bold}${red}Error: please connect ${volume} (must be APFS volume)${normal}" >&2
+  if ! grep --fixed-strings --quiet "on ${volume} (" <<< "$(mount)"; then
+    echo "${bold}${red}Error: please connect ${volume}${normal}" >&2
+    exit 1
+  fi
+  volume_info=$(diskutil info "${volume}" 2> /dev/null || true)
+  if ! grep --extended-regexp --quiet "File System Personality:.*APFS" <<< "${volume_info}" || ! grep --extended-regexp --quiet "FileVault:[[:space:]]+Yes" <<< "${volume_info}"; then
+    echo "${bold}${red}Error: ${volume} has to be APFS (Encrypted) volume${normal}" >&2
     exit 1
   fi
 done
