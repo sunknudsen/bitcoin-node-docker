@@ -17,7 +17,6 @@ clone_image=bitcoin-node-docker/clone
 default_source=/Volumes/Docker
 source="${default_source}"
 destination=""
-force=false
 
 show_help() {
   cat << EOF
@@ -28,8 +27,6 @@ Clone dataset to destination volume.
 Options:
   --destination <destination>
                 Volume to use as destination
-  --force       Clone even if destination dataset is ahead of source
-                dataset
   --source <source>
                 Volume to use as source (defaults to
                 ${default_source})
@@ -40,21 +37,27 @@ Description:
   1. Checking if source and destination volumes are mounted and are
      APFS (Encrypted) volumes
   2. Making sure source virtual machine is stopped
-  3. Creating near-instant snapshot of source data disk (copy-on-write
+  3. Making sure node was never set up on destination volume (which
+     also protects against reversing --source and --destination)
+  4. Creating near-instant snapshot of source data disk (copy-on-write
      APFS clone, source data disk is never opened)
-  4. Starting temporary virtual machine from source volume whose data
+  5. Starting temporary virtual machine from source volume whose data
      disk is created on destination volume, and creating Docker
-     volumes on it
-  5. Installing rsync in image, so container that copies dataset runs
+     volumes on it (data disk found on destination volume is refused
+     when it holds anything other than dataset)
+  6. Installing rsync in image, so container that copies dataset runs
      offline (and can only read what is copied)
-  6. Attaching snapshot to temporary virtual machine as virtio block
+  7. Attaching snapshot to temporary virtual machine as virtio block
      device (fastest disk I/O path), once rsync is installed
-  7. Making sure destination dataset is not ahead of source dataset
-     (protects against reversing --source and --destination)
   8. Copying blocks, chainstate and indexes from bitcoind volume and
      everything from electrs volume using rsync (interrupted cloning
      can be resumed by running clone.sh again)
   9. Deleting temporary virtual machine and snapshot
+
+  Cloned volume is meant to be handed over, so someone who trusts
+  whoever cloned it can run node without waiting for initial block
+  download and Electrs indexing (node does not validate dataset
+  again).
 
   Destination volume only holds data disk and file Colima uses to keep
   track of it, so virtual machine is created on Mac that runs node
@@ -62,12 +65,15 @@ Description:
   destination volume).
 
   Node-specific files such as anchors.dat, banlist.json,
-  fee_estimates.dat, mempool.dat, onion_v3_private_key, peers.dat and
-  settings.json are excluded so dataset can be shared without
-  revealing anything about one’s addresses or transactions.
+  fee_estimates.dat, mempool.dat, peers.dat and settings.json and Tor
+  state (which holds onion service key) are not copied, so cloned
+  volume does not reveal balances, transactions, peers or onion
+  service of whoever cloned it (see security model for limits).
 
   To run node from cloned volume, complete setup of README using that
-  volume.
+  volume on Mac that runs node (completing setup before handing
+  volume over creates virtual machine on it, which names user of
+  Mac).
 
   Destination volume should be as large as source volume.
 EOF
@@ -82,10 +88,6 @@ while [[ $# -gt 0 ]]; do
       fi
       destination="${2}"
       shift 2
-      ;;
-    --force)
-      force=true
-      shift
       ;;
     --source)
       if [[ -z "${2:-}" || "${2}" == -* ]]; then
@@ -152,6 +154,14 @@ done
 
 if grep --quiet '"status":"Running"' <<< "$(COLIMA_HOME="${source}" colima list --json 2> /dev/null)"; then
   echo "${bold}${red}Error: please stop Bitcoin node${normal}" >&2
+  exit 1
+fi
+
+# Make sure node was never set up on destination volume (setup creates Colima config and virtual machine on volume,
+# and so did cloning using earlier release), so cloned volume only holds dataset, which also protects against
+# reversing --source and --destination
+if [[ -e "${destination}/${colima_profile}" || -e "${destination}/_lima/colima-${colima_profile}" ]]; then
+  echo "${bold}${red}Error: ${destination} holds Colima config or virtual machine (clone to volume node was never set up on)${normal}" >&2
   exit 1
 fi
 
@@ -253,6 +263,15 @@ if [[ ! -f "${destination_data_disk}" ]]; then
   exit 1
 fi
 
+# Data disk found on destination volume (when resuming or cloning again) can only hold Docker volumes dataset is
+# cloned to (other volumes, such as one that holds Tor state, would otherwise be handed over)
+destination_volumes=$(docker volume ls --format "{{.Name}}")
+
+if [[ -n "${destination_volumes}" ]] && grep --fixed-strings --invert-match --line-regexp --quiet --regexp "${project_name}_bitcoind" --regexp "${project_name}_electrs" <<< "${destination_volumes}"; then
+  echo "${bold}${red}Error: data disk of ${destination} holds Docker volumes other than bitcoind and electrs (clone to volume node was never set up on)${normal}" >&2
+  exit 1
+fi
+
 for name in bitcoind electrs; do
   docker volume create \
     --label "com.docker.compose.project=${project_name}" \
@@ -339,7 +358,7 @@ docker run --env TERM --env TINI_KILL_PROCESS_GROUP=1 --init --interactive --net
   --volume "${project_name}_bitcoind:/mnt/destination/bitcoind" \
   --volume "${project_name}_electrs:/mnt/destination/electrs" \
   "${clone_image}" \
-  bash -s "${force}" < "${project_directory}/utilities/clone-guest.sh" || status=$?
+  bash -s < "${project_directory}/utilities/clone-guest.sh" || status=$?
 
 trap - INT
 
@@ -353,14 +372,9 @@ colima --profile "${colima_profile}" stop
 
 colima --profile "${colima_profile}" delete --force
 
-# Script that copies dataset exits using 64 or 65 when it refuses to (see clone-guest.sh)
+# Script that copies dataset exits using 64 when it refuses to (see clone-guest.sh)
 if [[ "${status}" == 64 ]]; then
-  echo "${bold}${red}Error: cannot find blocks of source dataset while destination dataset has blocks (are --source and --destination reversed? use --force to override)${normal}" >&2
-  exit 1
-fi
-
-if [[ "${status}" == 65 ]]; then
-  echo "${bold}${red}Error: destination dataset is ahead of source dataset (are --source and --destination reversed? use --force to override)${normal}" >&2
+  echo "${bold}${red}Error: bitcoind volume of ${destination} holds files other than dataset (clone to volume node was never set up on)${normal}" >&2
   exit 1
 fi
 
@@ -375,9 +389,3 @@ if [[ "${status}" != 0 ]]; then
 fi
 
 printf "${bold}Cloned dataset to %s${normal}\n" "${destination}"
-
-# Virtual machine found on destination volume was created by running node from it (or by cloning using earlier
-# release), not by this script
-if [[ -d "${destination}/_lima/colima-${colima_profile}" ]]; then
-  printf "Heads-up: %s holds virtual machine created on this Mac (which names its user), delete it using COLIMA_HOME=%s colima --profile %s delete before sharing volume.\n" "${destination}" "${destination}" "${colima_profile}"
-fi

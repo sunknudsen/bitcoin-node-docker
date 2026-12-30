@@ -10,8 +10,6 @@ normal=$(tput sgr0)
 set -o errexit
 set -o pipefail
 
-force="${1}"
-
 source_bitcoind=/mnt/source/bitcoind
 source_electrs=/mnt/source/electrs
 destination_bitcoind=/mnt/destination/bitcoind
@@ -25,21 +23,13 @@ for directory in "${source_bitcoind}/blocks" "${source_bitcoind}/chainstate" "${
   fi
 done
 
-source_height=$(find "${source_bitcoind}/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
-destination_height=$(find "${destination_bitcoind}/blocks" -maxdepth 1 -name "blk*.dat" -printf "%f\n" 2> /dev/null | sort | tail --lines 1 | tr --complement --delete "0-9" || true)
+# Status used when cloning is refused (clone.sh says why once temporary virtual machine is deleted)
+destination_holds_other_files=64
 
-# Statuses used when cloning is refused (clone.sh says why once temporary virtual machine is deleted)
-source_blocks_missing=64
-destination_ahead=65
-
-# Datasets cannot be compared when destination has blocks while blocks of source cannot be found, so cloning is
-# refused (new destination has no blocks, in which case there is nothing to protect)
-if [[ "${force}" != "true" && -z "${source_height}" && -n "${destination_height}" ]]; then
-  exit "${source_blocks_missing}"
-fi
-
-if [[ "${force}" != "true" && -n "${source_height}" && -n "${destination_height}" ]] && (( 10#${destination_height} > 10#${source_height} )); then
-  exit "${destination_ahead}"
+# Make sure bitcoind volume of destination only holds directories that are copied (node-specific files found on it
+# would otherwise be handed over)
+if [[ -n "$(find "${destination_bitcoind}" -mindepth 1 -maxdepth 1 ! -name blocks ! -name chainstate ! -name indexes -print -quit)" ]]; then
+  exit "${destination_holds_other_files}"
 fi
 
 # Print size of given directories in GB

@@ -83,6 +83,8 @@ Package manager is locked while security updates are being installed, so command
 
 > Heads-up: replace `Docker` with external volume name and adjust `cpu` and `memory` if hardware can handle heavier workloads (defaults are optimized for Apple silicon MacBook Air computers with 8GB of memory and passive cooling).
 
+> Heads-up: when using [cloned](#clone-bitcoin-node-docker-dataset) volume, node does not validate dataset again (dataset that was tampered with could report balances or transactions that do not exist), so only use volume cloned by someone trusted.
+
 ```console
 $ export COLIMA_HOME=/Volumes/Docker
 
@@ -302,13 +304,15 @@ $ source $HOME/.zshrc
 
 ### Clone bitcoin-node-docker dataset
 
-Cloning copies dataset to destination volume, which can be shared without revealing anything about one’s addresses, transactions or Mac.
+Cloning copies dataset to destination volume, which can be handed over so someone who trusts whoever cloned it can run node without waiting for initial block download and Electrs indexing. Cloned volume only holds blockchain dataset (which is public), so it does not reveal balances, transactions, peers or onion service of whoever cloned it or user of Mac used to clone it (see [security model](docs/security-model.md#cloned-volume-only-holds-dataset) for limits).
 
-To run node from cloned volume, complete [setup](#setup) using that volume (virtual machine is created on Mac that runs node) and run node (images are built on first run and node syncs blocks mined since dataset was cloned).
+To run node from cloned volume, complete [setup](#setup) using that volume, then run node, which syncs blocks mined since dataset was cloned.
 
-> Heads-up: replace `/Volumes/Clone` with destination volume name (destination volume has to be APFS (Encrypted) volume and should be as large as source volume) and use `--source` to override source volume (if applicable).
+> Heads-up: replace `/Volumes/Clone` with destination volume name and use `--source` to override source volume (if applicable).
 
-> Heads-up: do not run node from cloned volume before sharing it (running node creates virtual machine on volume, which reveals user name of Mac).
+> Heads-up: destination volume has to be APFS (Encrypted) volume node was never set up on and should be as large as source volume.
+
+> Heads-up: do not complete setup using cloned volume before handing it over (setup creates virtual machine on volume, which names user of Mac).
 
 ```console
 $ utilities/clone.sh --destination /Volumes/Clone

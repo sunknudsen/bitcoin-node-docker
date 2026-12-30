@@ -14,8 +14,8 @@ Goals are to:
 - Prevent Electrum from revealing addresses or transactions to third-party servers
 - Prevent compromised container from reaching macOS host, local network or other containers beyond what is required
 - Prevent compromised container from running commands on macOS host
-- Keep dataset, onion service key and Tor state encrypted at rest when node is not running
-- Let dataset be shared without revealing anything about node or Mac it was cloned from
+- Prevent dataset, onion service key and Tor state from being read from external volume once it is ejected (data is encrypted at rest)
+- Prevent cloned volume from revealing balances, transactions, peers or onion service of whoever cloned it or user of Mac used to clone it
 
 Protecting funds is not a goal: Bitcoin Core wallet is disabled and keys are managed by Electrum on host.
 
@@ -231,18 +231,20 @@ Limits:
 
 ### Cloned volume only holds dataset
 
-Without safeguard, volume cloned using `utilities/clone.sh` would carry what identifies node it was cloned from (peers, mempool and onion service key) and Mac used to clone it (files of VM name its user), so sharing it would reveal them and two nodes would use same onion service.
+Without safeguard, volume cloned using `utilities/clone.sh` (which is handed over so someone who trusts whoever cloned it can run node without waiting for initial block download and Electrs indexing) would carry what identifies node it was cloned from (peers, mempool and onion service key) and Mac used to clone it (files of VM name its user), so handing it over would reveal them and two nodes would use same onion service.
 
 - Only `blocks`, `chainstate` and `indexes` folders of `bitcoind` volume and `electrs` volume are copied, so node-specific files such as `anchors.dat`, `banlist.json`, `fee_estimates.dat`, `mempool.dat`, `peers.dat` and `settings.json` stay on source
 - `tor` volume (Tor state, which holds onion service key), `bitcoind-cookie` volume and `tor-hostname` volume are not copied
 - Temporary VM used to clone dataset runs from source volume and only its data disk is created on destination volume, so files of VM are not written to destination volume, which ends up holding data disk and file Colima uses to keep track of it (VM is created on Mac that runs node from cloned volume)
 - Container that copies dataset runs offline (`rsync` is installed in its image beforehand) and without privileges, and can only read directories that are copied (read-only, from snapshot of source data disk) and write to Docker volumes of destination
 - Directories that are copied are looked up at exact path in snapshot, so directory created by compromised container in its volume cannot be cloned in place of dataset
+- Destination volume node was set up on is refused (volume that holds Colima config or VM, data disk that holds Docker volumes other than `bitcoind` and `electrs` or `bitcoind` volume that holds anything other than copied folders), so cloned volume does not carry VM or node-specific files that were already on it, which also protects against reversing `--source` and `--destination`
 
 Limits:
 
-- **Destination files**: only copied folders are replaced, so node-specific files already found on destination are kept
-- **VM of destination**: running node from cloned volume creates VM on it, which names user of that Mac (`utilities/clone.sh` says so when destination volume holds VM)
+- **Traces in dataset**: copied files keep their modification times and files of Electrs index record when they were written, along with identifiers of database and of container that wrote them (which cannot be removed without indexing again), so cloned volume shows when source node downloaded and indexed blocks and volumes cloned from same node can be linked to each other
+- **Trust in dataset**: node does not validate cloned dataset again (blocks already on volume are not checked against consensus rules and chainstate and indexes are used as found), so whoever runs node from cloned volume trusts whoever cloned it
+- **Setup before handover**: completing setup using cloned volume creates VM on it, which names user of that Mac, and nothing checks that volume is handed over as cloned
 
 ## Known residual risks
 

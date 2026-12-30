@@ -12,7 +12,8 @@ See [release notes](https://github.com/sunknudsen/bitcoin-node-docker/releases/t
 - **Containers and networks have to be created again**: settings of containers and of network they share changed
 - **Containers run as user and group 1001 (instead of 1000)**: group 1000 is group of virtual machine login account, so owner of files of Docker volumes has to be updated
 - **Address of onion service changes**: onion service is hosted by Tor (instead of being created by Bitcoin Core using control port of Tor), which generates new key on first run
-- **Short options other than `-h` were removed**: use `--profile` and `--volume` (`utilities/run.sh`); `--source`, `--destination` and `--force` (`utilities/clone.sh`); `--volume` and `--watch` (`utilities/monitor.sh`). Aliases created using [README](../../README.md#create-aliases) already use them
+- **Destination volume node was set up on is refused by `utilities/clone.sh`**: `--force` was removed and volumes cloned using v2.2.0 hold virtual machine created on Mac used to clone them, so erase them before cloning to them again
+- **Short options other than `-h` were removed**: use `--profile` and `--volume` (`utilities/run.sh`); `--source` and `--destination` (`utilities/clone.sh`); `--volume` and `--watch` (`utilities/monitor.sh`). Aliases created using [README](../../README.md#create-aliases) already use them
 
 ## Steps
 
