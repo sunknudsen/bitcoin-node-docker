@@ -364,7 +364,7 @@ trap 'interrupted=true' INT
 # Container can only read directories that are copied (--mount fails when directory is missing, whereas --volume
 # would create it) and write to Docker volumes of destination. Docker only sends Ctrl+C to first process of
 # container, so init process is used to pass it on to rsync (which would otherwise keep copying)
-docker run --env TERM --env TINI_KILL_PROCESS_GROUP=1 --init --interactive --network none --pull never --rm \
+docker run --env TERM --env TINI_KILL_PROCESS_GROUP=1 --init --interactive --network none --pull never --rm --security-opt no-new-privileges:true \
   --mount "type=bind,source=${snapshot_bitcoind}/blocks,target=/mnt/source/bitcoind/blocks,readonly" \
   --mount "type=bind,source=${snapshot_bitcoind}/chainstate,target=/mnt/source/bitcoind/chainstate,readonly" \
   --mount "type=bind,source=${snapshot_bitcoind}/indexes,target=/mnt/source/bitcoind/indexes,readonly" \
@@ -382,9 +382,11 @@ printf "${bold}Deleting temporary virtual machine and snapshot…${normal}\n"
 docker image rm "${clone_image}" > /dev/null 2>&1 || true
 docker builder prune --all --force > /dev/null 2>&1 || true
 
-colima --profile "${colima_profile}" stop
+# Failing to stop or delete temporary virtual machine does not end script (clean_up tries again when script exits),
+# so reason cloning was refused or failed is still reported
+colima --profile "${colima_profile}" stop || true
 
-colima --profile "${colima_profile}" delete --force
+colima --profile "${colima_profile}" delete --force || true
 
 # Script that copies dataset exits using 64 when it refuses to (see clone-guest.sh)
 if [[ "${status}" == 64 ]]; then

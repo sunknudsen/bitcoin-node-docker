@@ -221,7 +221,12 @@ eject_volume=false
 
 cleanup() {
   trap '' INT TERM
-  colima --profile "${colima_profile}" stop
+  # Volume is only ejected once Colima is stopped (virtual machine would otherwise still be using it), so failing to
+  # stop Colima is reported instead of ending cleanup silently
+  if ! colima --profile "${colima_profile}" stop; then
+    echo "${bold}${red}Error: cannot stop Colima (${COLIMA_HOME} was not ejected)${normal}" >&2
+    exit 1
+  fi
   if [[ "${eject_volume}" == true ]]; then
     diskutil eject "${COLIMA_HOME}"
   fi

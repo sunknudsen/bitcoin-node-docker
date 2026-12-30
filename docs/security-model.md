@@ -50,7 +50,7 @@ Colima:
 - Colima is stopped before each start so virtual machine always runs using current `colima.yaml`
 - Firewall rules provisioned in virtual machine restrict what each container can connect to (see [firewall](#firewall-restricts-each-container))
 - Security updates are installed in virtual machine in background and Docker is updated using `colima update` (see [virtual machine is kept updated](#virtual-machine-is-kept-updated))
-- Colima is stopped whenever `utilities/run.sh` exits after starting it (node stopped, failure or interrupt). External volume is ejected too, unless Colima failed to start or check made on running virtual machine failed
+- Colima is stopped whenever `utilities/run.sh` exits after starting it (node stopped, failure or interrupt). External volume is ejected too, unless Colima failed to start, check made on running virtual machine failed or Colima cannot be stopped (which `utilities/run.sh` reports)
 
 Docker Compose:
 
@@ -236,7 +236,7 @@ Without safeguard, volume cloned using `utilities/clone.sh` would hold peers, me
 - Only `blocks`, `chainstate` and `indexes` folders of `bitcoind` volume and `electrs` volume are copied, so node-specific files such as `anchors.dat`, `banlist.json`, `fee_estimates.dat`, `mempool.dat`, `peers.dat` and `settings.json` are left out
 - `bitcoind-cookie`, `tor` and `tor-hostname` volumes are not copied, so RPC cookie, Tor state (which holds onion service key) and address of onion service are left out
 - Temporary virtual machine used to clone dataset runs from source volume, so its files (which hold host user name) are not written to destination volume, which only receives data disk and file Colima uses to keep track of it
-- Container that copies dataset runs offline (`rsync` is installed in its image beforehand) and is not privileged, and can only read directories that are copied (read-only, from snapshot of source data disk) and write to Docker volumes of destination
+- Container that copies dataset runs offline (`rsync` is installed in its image beforehand), is not privileged and cannot gain privileges (`no-new-privileges:true`), and can only read directories that are copied (read-only, from snapshot of source data disk) and write to Docker volumes of destination
 - Directories that are copied are looked up at exact path in snapshot and refused when they are symbolic links, so directory created by compromised container in its volume cannot be cloned in place of dataset
 - Destination volume is refused when it holds Colima config or virtual machine, when its data disk holds Docker volumes other than `bitcoind` and `electrs`, or when `bitcoind` volume holds anything other than copied folders (signs that node was set up on it), so nothing left by that node is handed over and reversing `--source` and `--destination` is caught
 

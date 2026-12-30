@@ -83,7 +83,10 @@ if colima --profile "${colima_profile}" status > /dev/null 2>&1; then
 fi
 
 cleanup() {
-  colima --profile "${colima_profile}" stop
+  if ! colima --profile "${colima_profile}" stop; then
+    echo "${bold}${red}Error: cannot stop Colima${normal}" >&2
+    exit 1
+  fi
 }
 trap cleanup EXIT
 
@@ -101,6 +104,15 @@ fi
 printf "${bold}Changing owner of Docker volumes…${normal}\n"
 
 docker_root=$(docker info --format '{{.DockerRootDir}}')
+
+# Make sure Docker volumes belong to one Docker Compose project (virtual machine is dedicated to Bitcoin node, so
+# volumes of another project are not expected and would otherwise be changed as well)
+compose_projects=$(docker volume ls --filter label=com.docker.compose.project --format '{{.Label "com.docker.compose.project"}}' | sort --unique)
+
+if [[ "$(wc -l <<< "${compose_projects}")" -gt 1 ]]; then
+  echo "${bold}${red}Error: Docker volumes of more than one Docker Compose project found${normal}" >&2
+  exit 1
+fi
 
 for docker_volume in $(docker volume ls --filter label=com.docker.compose.project --quiet); do
   mountpoint=$(docker volume inspect "${docker_volume}" --format '{{.Mountpoint}}')
