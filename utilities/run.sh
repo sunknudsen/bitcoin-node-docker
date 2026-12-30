@@ -98,6 +98,16 @@ done
 export COLIMA_HOME="${volume%/}"
 export DOCKER_HOST="unix://${COLIMA_HOME}/${colima_profile}/docker.sock"
 
+# Make sure Colima is recent enough (mounts: null requires Colima 0.10.0 or later), check also fails when colima
+# cannot be found
+minimum_colima_version=0.10.0
+colima_version=$(colima version 2> /dev/null | head -n 1 | grep --extended-regexp --only-matching '[0-9]+\.[0-9]+\.[0-9]+' || true)
+
+if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --version-sort | head -n 1)" != "${minimum_colima_version}" ]]; then
+  echo "${bold}${red}Error: Colima ${minimum_colima_version} or later is required${normal}" >&2
+  exit 1
+fi
+
 # Make sure volume is mounted at that exact path (when path is taken, for example by folder Colima created while
 # volume was ejected, macOS mounts volume at path that ends with number)
 if ! grep --fixed-strings --quiet "on ${COLIMA_HOME} (" <<< "$(mount)"; then
@@ -110,14 +120,6 @@ fi
 volume_info=$(diskutil info "${COLIMA_HOME}" 2> /dev/null || true)
 if ! grep --extended-regexp --quiet "File System Personality:.*APFS" <<< "${volume_info}" || ! grep --extended-regexp --quiet "FileVault:[[:space:]]+Yes" <<< "${volume_info}"; then
   echo "${bold}${red}Error: ${COLIMA_HOME} has to be APFS (Encrypted) volume${normal}" >&2
-  exit 1
-fi
-
-minimum_colima_version=0.10.0
-colima_version=$(colima version 2> /dev/null | head -n 1 | grep --extended-regexp --only-matching '[0-9]+\.[0-9]+\.[0-9]+' || true)
-
-if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --version-sort | head -n 1)" != "${minimum_colima_version}" ]]; then
-  echo "${bold}${red}Error: Colima ${minimum_colima_version} or later is required${normal}" >&2
   exit 1
 fi
 

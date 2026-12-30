@@ -18,6 +18,7 @@ services:
     image: bitcoin-node-docker/tor:${TOR_VERSION}
     logging:
       driver: none
+    pull_policy: never
     read_only: true
     restart: "no"
     security_opt:
@@ -52,6 +53,7 @@ services:
     container_name: bitcoin-core
     logging:
       driver: none
+    pull_policy: never
     read_only: true
     restart: "no"
     security_opt:
@@ -217,6 +219,7 @@ services:
     image: bitcoin-node-docker/electrs:${ELECTRS_VERSION}
     logging:
       driver: none
+    pull_policy: never
     read_only: true
     restart: "no"
     security_opt:

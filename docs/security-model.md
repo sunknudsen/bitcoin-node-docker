@@ -56,10 +56,11 @@ Docker Compose:
 
 - Containers run as non-root users with `cap_drop: ALL`, `no-new-privileges:true` and `read_only: true`
 - Containers run as user and group 1001 (set by images) given group 1000 is group of virtual machine login account (process that escapes container without becoming root would otherwise share that group)
+- Images are never pulled from registry (`pull_policy: never`), so images built from verified releases cannot be replaced by images published under same name
 - Images are rebuilt after every upgrade (see [stale images are refused](#stale-images-are-refused))
 - Containers use fixed addresses on `private` network (`172.18.0.0/24`) so firewall rules can match them
 - Communication between containers is disabled on `private` network (`enable_icc` set to `false`), so only connections accepted by firewall rules go through
-- Containers are not restarted by Docker (`restart: "no"`), so they only run once `utilities/run.sh` has checked firewall rules, addresses and images (they would otherwise start whenever virtual machine starts, before these checks)
+- Containers are not restarted by Docker (`restart: "no"`), so they only run once `utilities/run.sh` has checked firewall rules, addresses and images (they would otherwise start whenever virtual machine starts, before these checks) and service that exits stays stopped until node is restarted
 - Only `tor` is attached to `default` network
 - Only Electrs port is published, bound to `127.0.0.1` (`127.0.0.1:50001:50001`)
 - Logging is disabled (`driver: none`), Bitcoin Core does not write debug log (`-nodebuglogfile`) and database of Electrs writes its log to memory (`--db-log-dir` set to `tmpfs` capped at 16 MB, given log cannot be disabled), so no logs are kept
@@ -116,7 +117,7 @@ Image builds (which run code of packages and dependencies) reach Internet throug
 
 All IPv6 traffic forwarded by virtual machine is dropped.
 
-Rules of `private` network are an allowlist: when Tor is not running or Mullvad is disconnected, Bitcoin Core has no connectivity instead of connecting to peers directly.
+Rules of `private` network are an allowlist: when Tor is not running or Mullvad is disconnected, Bitcoin Core has no connectivity instead of connecting to peers directly (unless device on local network uses address of Mullvad proxy).
 
 Rules live in virtual machine, outside containers, which run without capabilities and cannot alter them. `utilities/run.sh` rewrites destination allowed for `bitcoin-core` in `colima.yaml` based on profile (Tor or Mullvad), checks that rules are found in `colima.yaml` before starting Colima and that rules are enforced by virtual machine afterwards and refuses to run otherwise.
 
@@ -140,7 +141,7 @@ Limits:
 Without safeguard, Bitcoin Core would connect to peers directly, which would reveal IP address of node to peers and to those observing network.
 
 - Tor profiles: `-onlynet=onion` and `-onion=172.18.0.2:9050`, with inbound connections over onion service (`-bind=172.18.0.3:8334=onion` and `-externalip`) or outbound-only
-- Mullvad profile: `-onlynet=ipv4` and `-proxy=10.64.0.1:1080`, which is only reachable when Mullvad is connected
+- Mullvad profile: `-onlynet=ipv4` and `-proxy=10.64.0.1:1080`, which is address of Mullvad SOCKS5 proxy
 - `-discover=0` and `-natpmp=0` so node does not discover or advertise its own address or open ports on router
 - Tor only accepts SOCKS connections from `bitcoin-core` (`SocksPolicy accept 172.18.0.3, reject *`)
 - Onion service is hosted by Tor (`HiddenServiceDir` and `HiddenServicePort` in `services/tor/torrc`) and control port of Tor is disabled, so Bitcoin Core cannot change configuration of Tor (which could have Tor connect to server of attacker or run programs) and onion service key is kept in Tor state, which Bitcoin Core cannot read
@@ -149,6 +150,7 @@ Without safeguard, Bitcoin Core would connect to peers directly, which would rev
 Limits:
 
 - **Settings**: settings are applied by Bitcoin Core and Tor themselves, so compromised service can ignore them, which is why firewall rules enforce same restrictions (see [firewall](#firewall-restricts-each-container))
+- **Mullvad disconnected**: `10.64.0.1` is private address, so when Mullvad is disconnected, device using that address on local network would receive Bitcoin Core traffic (connect Mullvad before running node)
 - **Onion service of outbound-only profile**: Tor hosts onion service whatever Tor profile is used, although its address is only advertised (and its connections only accepted) when using `bitcoin-core-over-tor` profile
 - **Address of onion service**: Bitcoin Core refuses to start unless address found in `tor-hostname` volume is formatted as onion service address, but compromised `tor` container can write another such address, which Bitcoin Core would then advertise
 
@@ -234,9 +236,9 @@ Without safeguard, volume cloned using `utilities/clone.sh` would hold peers, me
 - Only `blocks`, `chainstate` and `indexes` folders of `bitcoind` volume and `electrs` volume are copied, so node-specific files such as `anchors.dat`, `banlist.json`, `fee_estimates.dat`, `mempool.dat`, `peers.dat` and `settings.json` are left out
 - `bitcoind-cookie`, `tor` and `tor-hostname` volumes are not copied, so RPC cookie, Tor state (which holds onion service key) and address of onion service are left out
 - Temporary virtual machine used to clone dataset runs from source volume, so its files (which hold host user name) are not written to destination volume, which only receives data disk and file Colima uses to keep track of it
-- Container that copies dataset runs offline (`rsync` is installed in its image beforehand) and without privileges, and can only read directories that are copied (read-only, from snapshot of source data disk) and write to Docker volumes of destination
-- Directories that are copied are looked up at exact path in snapshot, so directory created by compromised container in its volume cannot be cloned in place of dataset
-- Destination volume is refused when it holds Colima config, virtual machine, or Docker volumes or files other than dataset (signs that node was set up on it), so nothing left by that node is handed over and reversing `--source` and `--destination` is caught
+- Container that copies dataset runs offline (`rsync` is installed in its image beforehand) and is not privileged, and can only read directories that are copied (read-only, from snapshot of source data disk) and write to Docker volumes of destination
+- Directories that are copied are looked up at exact path in snapshot and refused when they are symbolic links, so directory created by compromised container in its volume cannot be cloned in place of dataset
+- Destination volume is refused when it holds Colima config or virtual machine, when its data disk holds Docker volumes other than `bitcoind` and `electrs`, or when `bitcoind` volume holds anything other than copied folders (signs that node was set up on it), so nothing left by that node is handed over and reversing `--source` and `--destination` is caught
 
 Limits:
 
@@ -269,5 +271,5 @@ What is trusted by design:
 
 What requires vulnerability:
 
-- **Cloning dataset uses temporary virtual machine that has no firewall rules**: temporary virtual machine used by `utilities/clone.sh` (which has no access to host directories) reaches Internet to install `rsync` in image, before snapshot of source data disk is attached to it. Container that copies dataset runs offline and without privileges, so reaching snapshot, destination data disk or Internet from it takes container escape
+- **Cloning dataset uses temporary virtual machine that has no firewall rules**: temporary virtual machine used by `utilities/clone.sh` (which has no access to host directories) reaches Internet to install `rsync` in image, before snapshot of source data disk is attached to it. Container that copies dataset runs offline and is not privileged, so reaching snapshot, destination data disk or Internet from it takes container escape
 - **Virtual machine and container escapes**: kernel, Docker, Lima, Colima and Apple Virtualization framework vulnerabilities are out of scope, keep macOS, dependencies and virtual machine upgraded (see upgrade section of [README](../README.md))

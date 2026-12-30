@@ -125,16 +125,24 @@ if [[ "${destination}" == "${source}" ]]; then
   exit 1
 fi
 
-if ! command -v limactl > /dev/null; then
-  echo "${bold}${red}Error: cannot find limactl${normal}" >&2
-  exit 1
-fi
-
+# Make sure Colima is recent enough (--mount none requires Colima 0.10.0 or later), check also fails when colima
+# cannot be found
 minimum_colima_version=0.10.0
 colima_version=$(colima version 2> /dev/null | head -n 1 | grep --extended-regexp --only-matching '[0-9]+\.[0-9]+\.[0-9]+' || true)
 
 if [[ "$(printf '%s\n' "${minimum_colima_version}" "${colima_version}" | sort --version-sort | head -n 1)" != "${minimum_colima_version}" ]]; then
   echo "${bold}${red}Error: Colima ${minimum_colima_version} or later is required${normal}" >&2
+  exit 1
+fi
+
+# Make sure Lima is recent enough (Lima 2.2.1 and earlier formats data disk of temporary virtual machine again when
+# it is started using limactl, which wipes image and Docker volumes created on it), check also fails when limactl
+# cannot be found
+minimum_lima_version=2.3.0
+lima_version=$(limactl --version 2> /dev/null | head -n 1 | grep --extended-regexp --only-matching '[0-9]+\.[0-9]+\.[0-9]+' || true)
+
+if [[ "$(printf '%s\n' "${minimum_lima_version}" "${lima_version}" | sort --version-sort | head -n 1)" != "${minimum_lima_version}" ]]; then
+  echo "${bold}${red}Error: Lima ${minimum_lima_version} or later is required${normal}" >&2
   exit 1
 fi
 
@@ -338,6 +346,12 @@ for directory in "${snapshot_bitcoind}/blocks" "${snapshot_bitcoind}/chainstate"
     echo "${bold}${red}Error: cannot find source Docker volumes (make sure source virtual machine was stopped gracefully)${normal}" >&2
     exit 1
   fi
+  # Make sure directory is not symbolic link (which could point container that copies dataset to files outside
+  # dataset, such as Tor state)
+  if limactl --log-level error shell --workdir / "colima-${colima_profile}" sudo test -L "${directory}" < /dev/null; then
+    echo "${bold}${red}Error: ${directory} is symbolic link (source volume may have been tampered with)${normal}" >&2
+    exit 1
+  fi
 done
 
 # Temporary virtual machine is deleted whether cloning succeeds or not, so status is kept for later, and Ctrl+C is
@@ -350,7 +364,7 @@ trap 'interrupted=true' INT
 # Container can only read directories that are copied (--mount fails when directory is missing, whereas --volume
 # would create it) and write to Docker volumes of destination. Docker only sends Ctrl+C to first process of
 # container, so init process is used to pass it on to rsync (which would otherwise keep copying)
-docker run --env TERM --env TINI_KILL_PROCESS_GROUP=1 --init --interactive --network none --rm \
+docker run --env TERM --env TINI_KILL_PROCESS_GROUP=1 --init --interactive --network none --pull never --rm \
   --mount "type=bind,source=${snapshot_bitcoind}/blocks,target=/mnt/source/bitcoind/blocks,readonly" \
   --mount "type=bind,source=${snapshot_bitcoind}/chainstate,target=/mnt/source/bitcoind/chainstate,readonly" \
   --mount "type=bind,source=${snapshot_bitcoind}/indexes,target=/mnt/source/bitcoind/indexes,readonly" \
