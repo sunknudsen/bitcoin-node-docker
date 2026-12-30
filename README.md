@@ -2,9 +2,9 @@
 
 ## Run a Bitcoin node on Apple silicon
 
-This [Docker Compose](https://docs.docker.com/compose/) template is used to run a Bitcoin node on Apple silicon Mac running macOS storing blockchain dataset on external APFS (Encrypted) volume.
+bitcoin-node-docker runs Bitcoin node in hardened [Docker](https://docs.docker.com/) containers on Apple silicon Mac, storing blockchain dataset on external APFS (Encrypted) volume.
 
-[Bitcoin Core](https://bitcoincore.org/) traffic is routed over [Mullvad](https://mullvad.net/en) or [Tor](https://www.torproject.org/) (direct connections are blocked), and Docker containers are isolated from macOS host, run as read-only and, except `tor`, do not have direct Internet access.
+[Bitcoin Core](https://bitcoincore.org/) traffic is routed over [Tor](https://www.torproject.org/) or [Mullvad](https://mullvad.net/en) (direct connections are blocked), and Docker containers are isolated from macOS host, run as read-only and, except `tor`, do not have direct Internet access.
 
 An [Electrs](https://github.com/romanz/electrs) server is the only exposed service to which [Electrum](https://electrum.org/) can connect on macOS via `127.0.0.1:50001`.
 
@@ -140,31 +140,17 @@ Before closing lid or putting computer to sleep, stop node using <kbd>Ctrl+C</kb
 
 ## Usage
 
-Using Mullvad profile is recommended during initial block download to considerably speed things up (initial block download is expected to take about 48-72 hours using defaults on fast Internet connection and using wired Ethernet connection is recommended).
+Three profiles are available:
 
-**Do not close lid or put computer to sleep during initial block download as this can lead to data corruption (see [caveats](#sleep-during-initial-block-download)).**
+- **Tor**: recommended once initial block download has completed
+- **Tor (outbound-only)**: recommended when running node on the go over cellular networks, after syncing node given block download can still use considerable bandwidth
+- **Mullvad**: recommended during initial block download, which it speeds up considerably (expect about 48-72 hours using defaults on fast wired Internet connection)
 
-Using Tor outbound-only profile is recommended when running node on the go over cellular networks (**warning:** block download can still use considerable bandwidth so syncing node beforehand is recommended).
-
-**Using Tor profile is recommended after initial block download has completed.**
-
-**Use <kbd>Ctrl+C</kbd> to stop node and eject volume.**
+> Heads-up: do not close lid or put computer to sleep during initial block download as this can lead to data corruption (see [caveats](#sleep-during-initial-block-download)).
 
 > Heads-up: containers can read and write clipboard of host using terminal emulator, in iTerm2 (Settings → General → Selection), uncheck “Applications in terminal may access clipboard” and set “Allow sending of clipboard contents?” to “Never” (see [security model](docs/security-model.md)).
 
-### Run Bitcoin Core and route traffic over Mullvad
-
-> Heads-up: replace `Docker` with external volume name (if applicable).
-
-> Heads-up: requires Mullvad [app](https://mullvad.net/en/download/vpn/macos) and [subscription](https://mullvad.net/en/pricing) and using [WireGuard](https://mullvad.net/en/servers?status=true&type=wireguard) server.
-
-```console
-$ mullvad connect
-
-$ wakeful utilities/run.sh \
-  --profile bitcoin-core-over-mullvad \
-  --volume /Volumes/Docker
-```
+> Heads-up: use <kbd>Ctrl+C</kbd> to stop node and eject volume.
 
 ### Run Bitcoin Core and route traffic over Tor
 
@@ -186,6 +172,20 @@ $ wakeful utilities/run.sh \
   --volume /Volumes/Docker
 ```
 
+### Run Bitcoin Core and route traffic over Mullvad
+
+> Heads-up: replace `Docker` with external volume name (if applicable).
+
+> Heads-up: requires Mullvad [app](https://mullvad.net/en/download/vpn/macos) and [subscription](https://mullvad.net/en/pricing) and using [WireGuard](https://mullvad.net/en/servers?status=true&type=wireguard) server.
+
+```console
+$ mullvad connect
+
+$ wakeful utilities/run.sh \
+  --profile bitcoin-core-over-mullvad \
+  --volume /Volumes/Docker
+```
+
 ### Run Electrum
 
 `electrum/run.sh` starts Electrum without wallet persistence using RAM disk.
@@ -198,7 +198,9 @@ $ electrum/run.sh
 
 ## Upgrade
 
-> Heads-up: when release breaks existing setups, follow steps found in its folder of [upgrades](upgrades) instead (they say when to complete steps below).
+> Heads-up: use `utilities/run.sh --version` to show current version.
+
+> Heads-up: when release breaks existing setups, follow its upgrade guide found in [upgrades](upgrades) instead (guide says when to complete steps below).
 
 ### Step 1: stop Bitcoin node using <kbd>Ctrl+C</kbd> (if running)
 
@@ -210,7 +212,7 @@ $ brew upgrade colima docker docker-buildx docker-compose lima sunknudsen/tap/wa
 
 ### Step 3: upgrade repo
 
-> Heads-up: replace `v2.2.0` with desired [release](https://github.com/sunknudsen/bitcoin-node-docker/releases) tag (use `utilities/run.sh --version` to show current version).
+> Heads-up: replace `v2.2.0` with desired [release](https://github.com/sunknudsen/bitcoin-node-docker/releases) tag.
 
 ```console
 $ git fetch
@@ -230,7 +232,7 @@ $ utilities/update-dotenv.sh
 
 ### Step 5: update Colima config
 
-`colima.yaml.sample` may have changed since Colima was configured, so `utilities/update-colima-config.sh` replaces `colima.yaml` with `colima.yaml.sample` while keeping `cpu`, `disk` and `memory`.
+`colima.yaml.sample` may have changed since Colima was configured, so `utilities/update-colima-config.sh` replaces `colima.yaml` with `colima.yaml.sample` while keeping values of `cpu`, `disk` and `memory`.
 
 > Heads-up: replace `Docker` with external volume name (if applicable) and reconnect external volume if it was ejected when stopping Bitcoin node.
 
