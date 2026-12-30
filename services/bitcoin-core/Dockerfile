@@ -1,6 +1,7 @@
 FROM debian:trixie-slim AS build
 ARG BITCOIN_CORE_VERSION
 ARG BITCOIN_CORE_SIGNING_KEYS="152812300785C96444D3334D17565732E08E5E41 E777299FC265DD04793070EB944D35F9AC3DB76A ED9BDF7AD6A55E232E84524257FF9BDBCC301009"
+# gpg exits using 2 when signature cannot be checked (key of signer is not found in guix.sigs), which is accepted given at least two of three expected builders have to be among signers, while bad signature (1) fails build (as contrib/verify-binaries/verify.py of Bitcoin Core does)
 RUN apt-get update && \
     apt-get install --yes curl git gnupg && \
     curl --fail --location --proto '=https' --remote-name --show-error --silent https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_CORE_VERSION}/SHA256SUMS && \
@@ -8,7 +9,7 @@ RUN apt-get update && \
     curl --fail --location --proto '=https' --remote-name --show-error --silent https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_CORE_VERSION}/bitcoin-${BITCOIN_CORE_VERSION}-aarch64-linux-gnu.tar.gz && \
     git clone https://github.com/bitcoin-core/guix.sigs.git && \
     gpg --import guix.sigs/builder-keys/*.gpg && \
-    gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS > /tmp/status && \
+    { gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS > /tmp/status || test $? -eq 2; } && \
     printf '%s\n' ${BITCOIN_CORE_SIGNING_KEYS} > /tmp/signing_keys && \
     test "$(awk '$2 == "VALIDSIG" { print $NF }' /tmp/status | sort --unique | grep --count --fixed-strings --line-regexp --file /tmp/signing_keys)" -ge 2 && \
     sha256sum --check --ignore-missing SHA256SUMS && \

@@ -189,7 +189,7 @@ Limits:
 
 Without safeguard, tampered release could be installed in images.
 
-- Bitcoin Core: signatures of `SHA256SUMS` are verified using builder keys from [guix.sigs](https://github.com/bitcoin-core/guix.sigs), at least two of three builders whose fingerprints are expected (`achow101`, `fanquake` and `Sjors`, named as in guix.sigs) have to be among signers (build fails otherwise) and archive checksum is verified
+- Bitcoin Core: signatures of `SHA256SUMS` are verified using builder keys from [guix.sigs](https://github.com/bitcoin-core/guix.sigs), at least two of three builders whose fingerprints are expected (`achow101`, `fanquake` and `Sjors`, named as in guix.sigs) have to be among signers (build fails otherwise, and when any signature is bad, while signatures of signers whose key is not found are ignored) and archive checksum is verified
 - Electrs: built from source at version tag using `cargo build --locked`, after signature of tag is verified using SSH key of its author (build fails when tag is not signed using that key or is tag of another version)
 - Tor: installed from Tor Project package repository using its signing key, whose fingerprint is compared to expected one (build fails when downloaded key file holds any other key)
 - Downloads: releases, keys and repositories are only downloaded using HTTPS (Debian packages are downloaded using HTTP and verified by package manager)
