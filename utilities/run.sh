@@ -39,11 +39,11 @@ Description:
   1. Checking if specified volume is mounted and is APFS (Encrypted)
      volume
   2. Provisioning Colima firewall rules based on specified profile
-     (aborts if rules are missing from colima.yaml or if bind mounts
-     are not disabled in colima.yaml)
+     (aborts if virtual machine type is not vz, if bind mounts are
+     not disabled or if rules are missing from colima.yaml)
   3. Starting Colima using bitcoin-node profile
-  4. Making sure firewall rules are enforced by virtual machine and
-     nothing is shared with it
+  4. Making sure virtual machine uses Apple Virtualization framework,
+     nothing is shared with it and firewall rules are enforced
   5. Making sure inter-container communication is disabled by Docker
      on private network and containers use fixed addresses
   6. Making sure images were built using same version as repo
@@ -132,6 +132,20 @@ if [[ ! -f "${colima_config}" ]]; then
   exit 1
 fi
 
+# Make sure colima.yaml asks for Apple Virtualization framework, which security model relies on (type is set when
+# virtual machine is created and cannot be changed afterwards)
+if ! grep --extended-regexp --quiet "^vmType: vz$" "${colima_config}"; then
+  echo "${bold}${red}Error: cannot find vmType: vz in ${colima_config} (update Colima config using utilities/update-colima-config.sh)${normal}" >&2
+  exit 1
+fi
+
+# Make sure bind mounts are disabled in colima.yaml (null disables bind mounts while [] mounts home directory as
+# writable) so nothing is shared with virtual machine
+if ! grep --extended-regexp --quiet "^mounts: null$" "${colima_config}"; then
+  echo "${bold}${red}Error: cannot find mounts: null in ${colima_config} (update Colima config using utilities/update-colima-config.sh)${normal}" >&2
+  exit 1
+fi
+
 colima --profile "${colima_profile}" stop || true
 
 # firewall_destination matches rule in colima.yaml and firewall_enforced_destination matches rule as listed by nft
@@ -172,13 +186,6 @@ for firewall_config_rule in "${firewall_config_rules[@]}"; do
     exit 1
   fi
 done
-
-# Make sure bind mounts are disabled in colima.yaml (null disables bind mounts while [] mounts home directory as
-# writable) so nothing is shared with virtual machine
-if ! grep --extended-regexp --quiet "^mounts: null$" "${colima_config}"; then
-  echo "${bold}${red}Error: cannot find mounts: null in ${colima_config} (update Colima config using utilities/update-colima-config.sh)${normal}" >&2
-  exit 1
-fi
 
 # Print rules of given chain from nft list table output
 chain_rules() {
@@ -221,8 +228,10 @@ trap cleanup EXIT
 
 colima --profile "${colima_profile}" start
 
-if ! firewall_enforced; then
-  echo "${bold}${red}Error: firewall rules are not enforced by virtual machine${normal}" >&2
+# Make sure virtual machine uses Apple Virtualization framework (Colima keeps type of existing virtual machine when
+# it differs from colima.yaml), check fails when status cannot be read
+if ! grep --fixed-strings --quiet '"driver":"macOS Virtualization.Framework"' <<< "$(colima --profile "${colima_profile}" status --json 2> /dev/null)"; then
+  echo "${bold}${red}Error: virtual machine does not use Apple Virtualization framework${normal}" >&2
   exit 1
 fi
 
@@ -231,6 +240,11 @@ fi
 shared=$(colima --profile "${colima_profile}" ssh -- sh -c "findmnt --noheadings --types 9p,fuse.sshfs,virtiofs; echo checked" 2> /dev/null | tr -d "\r" || true)
 if [[ "${shared}" != checked ]]; then
   echo "${bold}${red}Error: bind mounts are not disabled in virtual machine${normal}" >&2
+  exit 1
+fi
+
+if ! firewall_enforced; then
+  echo "${bold}${red}Error: firewall rules are not enforced by virtual machine${normal}" >&2
   exit 1
 fi
 

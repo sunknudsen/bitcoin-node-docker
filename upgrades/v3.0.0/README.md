@@ -7,7 +7,7 @@ Follow these steps when upgrading from v2.2.0.
 See [release notes](https://github.com/sunknudsen/bitcoin-node-docker/releases/tag/v3.0.0) for everything that changed.
 
 - **External volume has to be APFS (Encrypted) volume**: `utilities/run.sh` and `utilities/clone.sh` refuse other volumes
-- **Colima config has to be updated**: `utilities/run.sh` refuses to run unless firewall rules and `mounts: null` are found in `colima.yaml`
+- **Colima config has to be updated**: `utilities/run.sh` refuses to run unless `vmType: vz`, `mounts: null` and firewall rules are found in `colima.yaml`
 - **Images have to be rebuilt after every upgrade**: `utilities/run.sh` refuses to run images built using another version of repo
 - **Containers and networks have to be created again**: settings of containers and of network they share changed
 - **Containers run as user and group 1001 (instead of 1000)**: group 1000 is group of virtual machine login account, so owner of files of Docker volumes has to be updated
