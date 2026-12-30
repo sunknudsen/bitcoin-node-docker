@@ -6,7 +6,7 @@ Safeguards reduce what compromised container can do but do not guarantee contain
 
 ## Threat model
 
-Bitcoin node runs services that process data from untrusted peers (Bitcoin Core, Tor and Electrs). Assume any of these services can be compromised by remote peer or by malicious release.
+Bitcoin node runs services that process data from untrusted peers (Bitcoin Core, Electrs and Tor). Assume any of these services can be compromised by remote peer or by malicious release.
 
 Goals are to:
 
@@ -17,24 +17,24 @@ Goals are to:
 - Prevent dataset, onion service key and Tor state from being read from external volume once it is ejected (data is encrypted at rest)
 - Prevent cloned volume from revealing balances, transactions, peers or onion service of whoever cloned it or user of Mac used to clone it
 
-Protecting funds is not a goal: Bitcoin Core wallet is disabled and keys are managed by Electrum on host.
+Protecting funds is not a goal: Bitcoin Core wallet is disabled and keys are expected to be stored on hardware wallet (also known as signing device) connected to Electrum on host.
 
 ## Boundaries
 
 | Boundary | What it provides |
 | --- | --- |
-| Colima VM (dedicated `bitcoin-node` profile) | Containers share Linux kernel with VM, not with macOS. No directories are shared with VM (`mounts: null`). VM lives on external volume (`COLIMA_HOME`). |
+| Colima virtual machine (dedicated `bitcoin-node` profile) | Containers share Linux kernel with virtual machine, not with macOS. Virtual machine has no access to host directories (`mounts: null`) and lives on external volume (`COLIMA_HOME`). |
 | Containers | Run as non-root users (user and group 1001) with all capabilities dropped (`cap_drop: ALL`), privilege escalation disabled (`no-new-privileges:true`) and read-only root filesystem (`read_only: true`). Docker socket is not mounted. |
 | Docker volumes | `bitcoind`, `electrs` and `tor` volumes hold Bitcoin Core data directory (which includes blockchain dataset), Electrs index and Tor state and persist across runs. `bitcoind-cookie` volume holds RPC cookie and `tor-hostname` volume holds address of onion service, which is all services share. No host directories are mounted in containers. |
-| External APFS (Encrypted) volume | Holds VM disk (and therefore Docker volumes), encrypted at rest when ejected. |
+| External APFS (Encrypted) volume | Holds virtual machine disk (and therefore Docker volumes), encrypted at rest when ejected. |
 
 ### Two escapes to reach host
 
-Reaching macOS takes two independent escapes: first from container to VM (Linux kernel or container runtime vulnerability), then from VM to host (vulnerability in Apple Virtualization framework or in Lima or Colima components running on host, for example networking).
+Reaching macOS takes two independent escapes: first from container to virtual machine (Linux kernel or container runtime vulnerability), then from virtual machine to host (vulnerability in Apple Virtualization framework or in Lima or Colima components running on host, for example networking).
 
-First escape alone is already significant: with root in VM, attacker can alter firewall rules (and have Bitcoin Core connect to peers directly), connect to host and local network (firewall rules only apply to traffic forwarded from containers) and access all Docker volumes (including Tor state, which holds onion service key).
+First escape alone is already significant: with root in virtual machine, attacker can alter firewall rules (and have Bitcoin Core connect to peers directly), connect to host and local network (firewall rules only apply to traffic forwarded from containers) and access all Docker volumes (including Tor state, which holds onion service key).
 
-Given no directories are shared with VM, first escape does not give access to any file on host.
+Given virtual machine has no access to host directories, first escape does not reach any file on host.
 
 Neither escape is needed for what containers can do by design (Tor reaches Internet and output of containers is shown in terminal), see [known residual risks](#known-residual-risks).
 
@@ -42,25 +42,24 @@ Neither escape is needed for what containers can do by design (Tor reaches Inter
 
 Colima:
 
-- Dedicated `bitcoin-node` profile so VM is not shared with other Docker workloads
-- VM runs using Apple Virtualization framework (`vmType: vz` in `colima.yaml.sample`), which `utilities/run.sh` does not check
-- No directories are shared with VM (`mounts: null`, which requires Colima 0.10.0 or later): `utilities/run.sh` checks Colima version and refuses to run unless `colima.yaml` disables bind mounts (`[]` would mount home directory as writable) and, once VM is started, unless nothing is found shared with it
-- VM resources are set in `colima.yaml` (2 CPUs, 4 GiB of memory and 2048 GiB of disk in `colima.yaml.sample`)
-- Foreign architecture emulation is disabled (`binfmt: false` in `colima.yaml.sample`), which `utilities/run.sh` does not check
-- VM is not set as active Docker context (`autoActivate: false` in `colima.yaml.sample`), so `docker` commands run in other terminals do not reach it unless `DOCKER_HOST` is set, which `utilities/run.sh` does not check
-- Colima is stopped before each start so VM always runs using current `colima.yaml`
-- Firewall rules provisioned in VM restrict what each container can connect to (see [firewall](#firewall-restricts-each-container))
-- Security updates are installed in VM in background and Docker is updated using `colima update` (see [virtual machine is kept updated](#virtual-machine-is-kept-updated))
-- Colima is stopped whenever `utilities/run.sh` exits after starting it (node stopped, failure or interrupt) and external volume is ejected as well, unless Colima failed to start or firewall rules were not found enforced
+- Dedicated `bitcoin-node` profile so virtual machine is not shared with other Docker workloads
+- Virtual machine runs using Apple Virtualization framework (`vmType: vz`), which `utilities/run.sh` checks both in `colima.yaml` and on running virtual machine
+- Virtual machine runs without access to host directories (`mounts: null`), which `utilities/run.sh` checks both in `colima.yaml` and on running virtual machine, along with version of Colima (0.10.0 or later is required)
+- Virtual machine does not emulate foreign architectures (`binfmt: false` in `colima.yaml.sample`), which `utilities/run.sh` does not check
+- Virtual machine is not set as active Docker context (`autoActivate: false` in `colima.yaml.sample`, which `utilities/run.sh` does not check), so `docker` commands run in other terminals only reach it when `DOCKER_HOST` is set
+- Colima is stopped before each start so virtual machine always runs using current `colima.yaml`
+- Firewall rules provisioned in virtual machine restrict what each container can connect to (see [firewall](#firewall-restricts-each-container))
+- Security updates are installed in virtual machine in background and Docker is updated using `colima update` (see [virtual machine is kept updated](#virtual-machine-is-kept-updated))
+- Colima is stopped whenever `utilities/run.sh` exits after starting it (node stopped, failure or interrupt). External volume is ejected too, unless Colima failed to start or check made on running virtual machine failed
 
 Docker Compose:
 
 - Containers run as non-root users with `cap_drop: ALL`, `no-new-privileges:true` and `read_only: true`
-- Containers run as user and group 1001 (set by images) given group 1000 is group of VM login account (process that escapes container without becoming root would otherwise share that group)
+- Containers run as user and group 1001 (set by images) given group 1000 is group of virtual machine login account (process that escapes container without becoming root would otherwise share that group)
 - Images are rebuilt after every upgrade (see [stale images are refused](#stale-images-are-refused))
 - Containers use fixed addresses on `private` network (`172.18.0.0/24`) so firewall rules can match them
 - Communication between containers is disabled on `private` network (`enable_icc` set to `false`), so only connections accepted by firewall rules go through
-- Containers are not restarted by Docker (`restart: "no"`), so they only run once `utilities/run.sh` has checked firewall rules, addresses and images (they would otherwise start whenever VM starts, before these checks)
+- Containers are not restarted by Docker (`restart: "no"`), so they only run once `utilities/run.sh` has checked firewall rules, addresses and images (they would otherwise start whenever virtual machine starts, before these checks)
 - Only `tor` is attached to `default` network
 - Only Electrs port is published, bound to `127.0.0.1` (`127.0.0.1:50001:50001`)
 - Logging is disabled (`driver: none`), Bitcoin Core does not write debug log (`-nodebuglogfile`) and database of Electrs writes its log to memory (`--db-log-dir` set to `tmpfs` capped at 16 MB, given log cannot be disabled), so no logs are kept
@@ -68,12 +67,11 @@ Docker Compose:
 
 Scripts:
 
-- Scripts stop at first failed command (`errexit` and `pipefail`), so node is not run once check or step failed
+- Scripts stop at first failed command (`errexit` and `pipefail`), so node does not run when check or step fails
 
 Left at defaults (not hardened):
 
 - Docker default seccomp and AppArmor profiles apply (no custom profiles)
-- No per-container CPU, memory or process limits (VM limits apply)
 - `private` network is not marked internal: isolation from Internet is enforced by firewall rules, not by Docker network settings
 - Images are built from `debian:trixie-slim` and `rust:slim-trixie`, which are not pinned by digest
 - Internet access of `tor` is not restricted (see [known residual risks](#known-residual-risks))
@@ -86,7 +84,7 @@ Without safeguard, node could run from internal disk: when path of external volu
 
 `utilities/run.sh`, `utilities/update-colima-config.sh` and `utilities/clone.sh` refuse to run unless volume is mounted at exact path they are given.
 
-`utilities/run.sh` and `utilities/clone.sh` also refuse volume that is not APFS (Encrypted) volume, so what volume holds (dataset, onion service key and Tor state) is encrypted at rest once volume is ejected.
+`utilities/run.sh` and `utilities/clone.sh` also require APFS (Encrypted) volume, so what volume holds (dataset, onion service key and Tor state) is encrypted at rest once volume is ejected.
 
 Limits:
 
@@ -94,9 +92,9 @@ Limits:
 
 ### Firewall restricts each container
 
-Without safeguard, compromised container could connect to services listening on host (including those bound to localhost, through VM gateway) and on local network, to other containers and (for Bitcoin Core and Electrs) to Internet, which would reveal IP address of node to peers.
+Without safeguard, compromised container could connect to services listening on host (including those bound to localhost, through virtual machine gateway) and on local network, to other containers and (for Bitcoin Core and Electrs) to Internet, which would reveal IP address of node to peers.
 
-Firewall rules (nftables, provisioned by Colima using `provision` in `colima.yaml`, see `colima.yaml.sample`) are enforced by VM on traffic forwarded from containers.
+Firewall rules (nftables, provisioned by Colima using `provision` in `colima.yaml`, see `colima.yaml.sample`) are enforced by virtual machine on traffic forwarded from containers.
 
 Containers attached to `private` network (`172.18.0.0/24`):
 
@@ -116,13 +114,13 @@ Image builds (which run code of packages and dependencies) reach Internet throug
 - DNS (port 53) to resolver provided by Colima (`192.168.5.1`) is accepted
 - Other traffic to same ranges is dropped, so build steps cannot connect to host or local network
 
-All IPv6 traffic forwarded by VM is dropped.
+All IPv6 traffic forwarded by virtual machine is dropped.
 
 Rules of `private` network are an allowlist: when Tor is not running or Mullvad is disconnected, Bitcoin Core has no connectivity instead of connecting to peers directly.
 
-Rules live in VM, outside containers, which run without capabilities and cannot alter them. `utilities/run.sh` rewrites destination allowed for `bitcoin-core` in `colima.yaml` based on profile (Tor or Mullvad), checks that rules are found in `colima.yaml` before starting Colima and that rules are enforced by VM afterwards and refuses to run otherwise.
+Rules live in virtual machine, outside containers, which run without capabilities and cannot alter them. `utilities/run.sh` rewrites destination allowed for `bitcoin-core` in `colima.yaml` based on profile (Tor or Mullvad), checks that rules are found in `colima.yaml` before starting Colima and that rules are enforced by virtual machine afterwards and refuses to run otherwise.
 
-Traffic between containers attached to same network is bridged (not routed) by VM, so rules only apply to it when `br_netfilter` kernel module is loaded and `net.bridge.bridge-nf-call-iptables` and `net.bridge.bridge-nf-call-ip6tables` are enabled, which provision script does before adding rules. `utilities/run.sh` checks both in `colima.yaml` and in VM. Without them, containers attached to `private` network can connect to each other regardless of rules.
+Traffic between containers attached to same network is bridged (not routed) by virtual machine, so rules only apply to it when `br_netfilter` kernel module is loaded and `net.bridge.bridge-nf-call-iptables` and `net.bridge.bridge-nf-call-ip6tables` are enabled, which provision script does before adding rules. `utilities/run.sh` checks both in `colima.yaml` and in virtual machine. Without them, containers attached to `private` network can connect to each other regardless of rules.
 
 As failsafe, communication between containers is disabled by Docker on `private` network (`com.docker.network.bridge.enable_icc` set to `false` in `docker-compose.yml`): Docker drops traffic between containers that firewall rules do not accept (rules are evaluated first), so only connections listed above go through should final drop rule be missing. `utilities/run.sh` creates network before starting services and refuses to run unless option is set.
 
@@ -132,9 +130,9 @@ Limits:
 - **Addresses**: rules match addresses of containers (not containers), so `utilities/run.sh` refuses to run unless containers are configured to use their fixed address (container attached to `private` network without it is assigned first available address, which may be address of another container)
 - **Inbound connections**: `tor` can connect to port 8334 of `bitcoin-core` whatever profile is used, although only `bitcoin-core-over-tor` profile listens on that port (connections are refused otherwise)
 - **Other address ranges**: host or local network using addresses outside ranges dropped for `tor` and image builds (for example public addresses) is not covered
-- **Resolver address**: address is set by Colima, so name resolution fails when building images if it changes (compare with `nameserver` in `/etc/resolv.conf` of VM)
+- **Resolver address**: address is set by Colima, so name resolution fails when building images if it changes (compare with `nameserver` in `/etc/resolv.conf` of virtual machine)
 - **Other Docker networks**: rules match `private` and `default` networks and default Docker bridge, so IPv4 traffic of containers attached to other networks is not covered
-- **Services on VM**: rules apply to traffic forwarded by VM, so services listening on VM itself are not covered
+- **Services on virtual machine**: rules apply to traffic forwarded by virtual machine, so services listening on it are not covered
 - **Check**: check matches jump rules, accept rules of each container and drop rules only (rules accepting replies and DNS are not checked, nor are order of rules or rules added to those expected)
 
 ### Bitcoin Core traffic is routed over Tor or Mullvad
@@ -190,33 +188,33 @@ Limits:
 Without safeguard, tampered release could be installed in images.
 
 - Bitcoin Core: signatures of `SHA256SUMS` are verified using builder keys from [guix.sigs](https://github.com/bitcoin-core/guix.sigs), at least two of three builders whose fingerprints are expected (`achow101`, `fanquake` and `Sjors`, named as in guix.sigs) have to be among signers (build fails otherwise) and archive checksum is verified
-- Tor: installed from Tor Project package repository using its signing key, whose fingerprint is compared to expected one (build fails when key differs or when another key comes with it)
 - Electrs: built from source at version tag using `cargo build --locked`, after signature of tag is verified using SSH key of its author (build fails when tag is not signed using that key or is tag of another version)
+- Tor: installed from Tor Project package repository using its signing key, whose fingerprint is compared to expected one (build fails when downloaded key file holds any other key)
 - Downloads: releases, keys and repositories are only downloaded using HTTPS (Debian packages are downloaded using HTTP and verified by package manager)
 
 Limits:
 
 - **Builder keys**: expected fingerprints are set in `services/bitcoin-core/Dockerfile`, so they have to be updated when fewer than two of these builders sign release or when builder replaces key
-- **Tor signing key**: expected fingerprint is set in `services/tor/Dockerfile`, so it has to be updated when Tor Project replaces its key
 - **Electrs signing key**: expected key is set in `services/electrs/Dockerfile`, so it has to be updated when author of Electrs replaces it, and versions older than v0.11.1 (signed using PGP key) cannot be built
+- **Tor signing key**: expected fingerprint is set in `services/tor/Dockerfile`, so it has to be updated when Tor Project replaces its key
 
 ### Virtual machine is kept updated
 
-Without safeguard, containers would run on kernel and Docker with known vulnerabilities: both are what containers must escape first and Colima VM image ships with packages that may be months old.
+Without safeguard, containers would run on kernel and Docker with known vulnerabilities: both are what containers must escape first and Colima virtual machine image ships with packages that may be months old.
 
-- Security updates: provision script in `colima.yaml.sample` starts `unattended-upgrade` in background whenever VM starts (installing `unattended-upgrades` package first when missing), which installs Ubuntu security updates without delaying `utilities/run.sh`. Upgraded kernel is used on next VM start. Package also enables Ubuntu daily update schedule, so security updates are installed daily while node is running.
+- Security updates: provision script in `colima.yaml.sample` starts `unattended-upgrade` in background whenever virtual machine starts (installing `unattended-upgrades` package first when missing), which installs Ubuntu security updates without delaying `utilities/run.sh`. Upgraded kernel is used on next virtual machine start. Package also enables Ubuntu daily update schedule, so security updates are installed daily while node is running.
 - Docker and containerd: `colima --profile bitcoin-node update` updates them on demand (they come from Docker repository and are not covered by security updates), see upgrade section of [README](../README.md).
 
-VM contacts Ubuntu and Docker package repositories (`ports.ubuntu.com` and `download.docker.com`) to refresh package lists, which shows up in application-layer firewall on host.
+Virtual machine contacts Ubuntu and Docker package repositories (`ports.ubuntu.com` and `download.docker.com`) to refresh package lists, which shows up in application-layer firewall on host.
 
 Limits:
 
 - **Unverified updates**: nothing checks that security updates succeeded (for example when offline) and `utilities/run.sh` does not wait for them
-- **Kernel**: VM runs previous kernel until restarted
+- **Kernel**: virtual machine runs previous kernel until restarted
 - **Docker and containerd**: Docker and containerd are only updated when `colima update` is run
 - **Other updates**: updates that are not security updates (and Docker plugins such as buildx) are not installed
-- **Interrupted updates**: VM can be stopped while updates are being installed, in which case recovery relies on `unattended-upgrades` repairing interrupted installs on next run
-- **Memory**: installing updates uses memory (about 1 GB when many updates are pending), so kernel may kill `bitcoind` when VM runs out of memory
+- **Interrupted updates**: virtual machine can be stopped while updates are being installed, in which case recovery relies on `unattended-upgrades` repairing interrupted installs on next run
+- **Memory**: installing updates uses memory (about 1 GB when many updates are pending), so kernel may kill `bitcoind` when virtual machine runs out of memory
 
 ### Stale images are refused
 
@@ -231,39 +229,45 @@ Limits:
 
 ### Cloned volume only holds dataset
 
-Without safeguard, volume cloned using `utilities/clone.sh` (which is handed over so someone who trusts whoever cloned it can run node without waiting for initial block download and Electrs indexing) would carry what identifies node it was cloned from (peers, mempool and onion service key) and Mac used to clone it (files of VM name its user), so handing it over would reveal them and two nodes would use same onion service.
+Without safeguard, volume cloned using `utilities/clone.sh` would hold peers, mempool and onion service key of source node, along with user name of Mac used to clone dataset (found in files of virtual machine), so handing volume over would reveal them and two nodes would use same onion service.
 
-- Only `blocks`, `chainstate` and `indexes` folders of `bitcoind` volume and `electrs` volume are copied, so node-specific files such as `anchors.dat`, `banlist.json`, `fee_estimates.dat`, `mempool.dat`, `peers.dat` and `settings.json` stay on source
-- `tor` volume (Tor state, which holds onion service key), `bitcoind-cookie` volume and `tor-hostname` volume are not copied
-- Temporary VM used to clone dataset runs from source volume and only its data disk is created on destination volume, so files of VM are not written to destination volume, which ends up holding data disk and file Colima uses to keep track of it (VM is created on Mac that runs node from cloned volume)
+- Only `blocks`, `chainstate` and `indexes` folders of `bitcoind` volume and `electrs` volume are copied, so node-specific files such as `anchors.dat`, `banlist.json`, `fee_estimates.dat`, `mempool.dat`, `peers.dat` and `settings.json` are left out
+- `bitcoind-cookie`, `tor` and `tor-hostname` volumes are not copied, so RPC cookie, Tor state (which holds onion service key) and address of onion service are left out
+- Temporary virtual machine used to clone dataset runs from source volume, so its files (which hold host user name) are not written to destination volume, which only receives data disk and file Colima uses to keep track of it
 - Container that copies dataset runs offline (`rsync` is installed in its image beforehand) and without privileges, and can only read directories that are copied (read-only, from snapshot of source data disk) and write to Docker volumes of destination
 - Directories that are copied are looked up at exact path in snapshot, so directory created by compromised container in its volume cannot be cloned in place of dataset
-- Destination volume node was set up on is refused (volume that holds Colima config or VM, data disk that holds Docker volumes other than `bitcoind` and `electrs` or `bitcoind` volume that holds anything other than copied folders), so cloned volume does not carry VM or node-specific files that were already on it, which also protects against reversing `--source` and `--destination`
+- Destination volume is refused when it holds Colima config, virtual machine, or Docker volumes or files other than dataset (signs that node was set up on it), so nothing left by that node is handed over and reversing `--source` and `--destination` is caught
 
 Limits:
 
-- **Traces in dataset**: copied files keep their modification times and files of Electrs index record when they were written, along with identifiers of database and of container that wrote them (which cannot be removed without indexing again), so cloned volume shows when source node downloaded and indexed blocks and volumes cloned from same node can be linked to each other
-- **Trust in dataset**: node does not validate cloned dataset again (blocks already on volume are not checked against consensus rules and chainstate and indexes are used as found), so whoever runs node from cloned volume trusts whoever cloned it
-- **Setup before handover**: completing setup using cloned volume creates VM on it, which names user of that Mac, and nothing checks that volume is handed over as cloned
+- **Metadata in dataset**: copied files keep their modification times and files of Electrs index record when they were written, along with unique database and container identifiers (which cannot be removed without indexing again), so cloned volume shows when source node downloaded and indexed blocks and volumes cloned from same node can be linked to each other
+- **Trust in dataset**: node does not validate cloned dataset again, so dataset that was tampered with is not detected (only use volume cloned by someone trusted)
+- **Setup before handover**: completing setup using cloned volume creates virtual machine on it, whose files hold host user name, so volume has to be handed over before setup is completed (which nothing checks)
 
 ## Known residual risks
 
-Listed from what compromised container can do by design, to what is trusted by design, to what requires vulnerability.
+What compromised container can do by design:
 
 - **Tor container has Internet access**: compromised `tor` container can connect to any server on Internet (host and local network are blocked by firewall rules)
 - **Terminal is shared with host**: output of containers is shown by `utilities/run.sh` in terminal emulator running on host, so compromised container can use escape sequences supported by emulator, for example to:
-  - Write to clipboard, so that Bitcoin address copied by user is replaced or command is pasted in host shell
+  - Write to clipboard, so that Bitcoin address copied by user is replaced or command is pasted in host shell (when emulator allows it)
   - Read clipboard (when emulator allows it)
   - Disguise links (text shows one URL while click opens another)
   - Have emulator reply to queries (reply is typed in terminal as if entered by user)
 
   Configure emulator to refuse reading and writing clipboard (in iTerm2, uncheck “Applications in terminal may access clipboard” and set “Allow sending of clipboard contents?” to “Never” in Settings → General → Selection). iTerm2 has no setting for links and replies to queries, so check what is clicked or pasted in terminal running node and check addresses pasted in Electrum
 - **RPC cookie is shared with Electrs**: `electrs` can read RPC cookie, which gives access to methods of Bitcoin Core it is restricted to
-- **Mullvad profile trusts Mullvad**: Bitcoin Core traffic is not routed over Tor, so Mullvad sees which peers node connects to
-- **Image builds and version checks are not routed over Tor or Mullvad proxy**: downloads from `bitcoincore.org`, `github.com`, `deb.torproject.org`, `crates.io`, Docker Hub and package repositories are made from VM directly and `utilities/update-dotenv.sh` queries `api.github.com` and `deb.torproject.org` from host, which reveals to these servers that Bitcoin node software is used from IP address of host (unless host itself uses VPN)
+
+What is trusted by design:
+
+- **Mullvad profile trusts Mullvad**: Bitcoin Core traffic is not routed over Tor, so Mullvad sees which peers node connects to (use Tor profile when broadcasting transactions)
+- **Image builds and version checks are not routed over Tor or Mullvad proxy**: downloads from `bitcoincore.org`, `github.com`, `deb.torproject.org`, `crates.io`, Docker Hub and package repositories are made from virtual machine directly and `utilities/update-dotenv.sh` queries `api.github.com` and `deb.torproject.org` from host, which reveals to these servers that Bitcoin node software is used from IP address of host (unless host itself uses VPN)
 - **Electrs is not authenticated or encrypted**: any software running on host can connect to `127.0.0.1:50001` and query addresses or transactions
 - **Electrum runs on host**: Electrum is outside containment and is as trustworthy as its release and host
-- **External volume is only protected when ejected**: VM disk (which holds dataset, onion service key and Tor state) is readable on host while volume is unlocked
-- **Cloning dataset uses temporary VM that has no firewall rules**: temporary VM used by `utilities/clone.sh` (no directories shared with host) reaches Internet to install `rsync` in image, before snapshot of source data disk is attached to it. Container that copies dataset runs offline and without privileges, so reaching snapshot, destination data disk or Internet from it takes container escape
-- **Supply chain**: image builds trust Debian and Rust base images (not pinned by digest), Debian packages, Rust crates used by Electrs and builders, author and project whose keys are expected
-- **VM and container escapes**: kernel, Docker, Lima, Colima and Apple Virtualization framework vulnerabilities are out of scope, keep macOS, dependencies and VM upgraded (see upgrade section of [README](../README.md))
+- **External volume is only protected when ejected**: virtual machine disk (which holds dataset, onion service key and Tor state) can be read by any software running on host while volume is unlocked
+- **Supply chain**: image builds trust Debian and Rust base images (not pinned by digest), Debian packages, Rust crates used by Electrs, and holders of pinned keys (Bitcoin Core builders, author of Electrs and Tor Project)
+
+What requires vulnerability:
+
+- **Cloning dataset uses temporary virtual machine that has no firewall rules**: temporary virtual machine used by `utilities/clone.sh` (which has no access to host directories) reaches Internet to install `rsync` in image, before snapshot of source data disk is attached to it. Container that copies dataset runs offline and without privileges, so reaching snapshot, destination data disk or Internet from it takes container escape
+- **Virtual machine and container escapes**: kernel, Docker, Lima, Colima and Apple Virtualization framework vulnerabilities are out of scope, keep macOS, dependencies and virtual machine upgraded (see upgrade section of [README](../README.md))
