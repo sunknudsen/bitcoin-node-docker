@@ -266,7 +266,7 @@ Images are rebuilt after every upgrade (containers are created again using rebui
 
 Electrs is built from source, which takes a while unless Docker build cache holds previous build.
 
-> Heads-up: run commands in terminal used for previous step (which sets `COLIMA_HOME`) and replace `bitcoin-core-over-tor` with desired profile.
+> Heads-up: run commands in same terminal as previous step (which sets `COLIMA_HOME`) and replace `bitcoin-core-over-tor` with desired profile.
 
 > Heads-up: each profile has its own Bitcoin Core image, so run last command once per profile used.
 
