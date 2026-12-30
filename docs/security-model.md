@@ -63,7 +63,7 @@ Docker Compose:
 - Containers are not restarted by Docker (`restart: "no"`), so they only run once `utilities/run.sh` has checked firewall rules, addresses and images (they would otherwise start whenever VM starts, before these checks)
 - Only `tor` is attached to `default` network
 - Only Electrs port is published, bound to `127.0.0.1` (`127.0.0.1:50001:50001`)
-- Logging is disabled (`driver: none`) and Bitcoin Core does not write debug log (`-nodebuglogfile`), so no logs are kept
+- Logging is disabled (`driver: none`), Bitcoin Core does not write debug log (`-nodebuglogfile`) and database of Electrs writes its log to memory (`--db-log-dir` set to `tmpfs` capped at 16 MB, given log cannot be disabled), so no logs are kept
 - Docker socket is not mounted
 
 Scripts:

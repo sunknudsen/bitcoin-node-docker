@@ -221,6 +221,8 @@ services:
     restart: "no"
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /var/log/electrs:gid=1001,mode=0700,size=16m,uid=1001
     volumes:
       - bitcoind-cookie:/var/lib/bitcoind-cookie:ro
       - electrs:/var/lib/electrs
@@ -241,6 +243,7 @@ services:
           --daemon-rpc-addr 172.18.0.3:8332 \
           --daemon-p2p-addr 172.18.0.3:8333 \
           --db-dir /var/lib/electrs \
+          --db-log-dir /var/log/electrs \
           --log-filters INFO
       '
 

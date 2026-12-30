@@ -74,3 +74,13 @@ $ docker exec bitcoin-core-over-tor rm /var/lib/bitcoind/onion_v3_private_key
 
 $ docker exec tor rm /var/lib/tor/control_auth_cookie
 ```
+
+### Step 7: remove previous log files of Electrs database
+
+Database of Electrs writes its log (which records when node was started) to memory (instead of Electrs index), so previous log files are no longer used but are kept until removed.
+
+> Heads-up: run command in terminal used for previous step (which sets `DOCKER_HOST`) while Bitcoin node is running.
+
+```console
+$ docker exec electrs sh -c "rm --force /var/lib/electrs/bitcoin/LOG /var/lib/electrs/bitcoin/LOG.old.*"
+```
